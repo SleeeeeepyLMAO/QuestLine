@@ -3,6 +3,9 @@ package app.questline.ui
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -14,13 +17,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.questline.R
 
+val Accents = listOf(
+    "Signal" to Color(0xFFFFD166), "Mint" to Color(0xFF7FE0B2), "Sky" to Color(0xFF8CC8FF),
+    "Lilac" to Color(0xFFC9B6FF), "Coral" to Color(0xFFFFA48E), "Paper" to Color(0xFFE9E4DA),
+)
+
 object C {
     val Bg = Color(0xFF141A22)
     val Surface = Color(0xFF1E2631)
     val Raised = Color(0xFF2B3543)
     val Text = Color(0xFFF2F4F7)
     val Muted = Color(0xFFB0BAC7)
-    val Line = Color(0xFFFFD166)
+    /** The accent, picked in Settings. */
+    var Line by mutableStateOf(Accents[0].second)
     val Answer = Color(0xFF58C98B)
     val End = Color(0xFFFF7D74)
 }

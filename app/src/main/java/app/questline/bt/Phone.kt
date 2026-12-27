@@ -35,6 +35,8 @@ data class Ui(
     val call: CallState = CallState(),
     val voiceReady: Boolean? = null,
     val voiceOpen: Boolean = false,
+    /** The headset dropped the call's sound as soon as it opened. */
+    val voiceDropped: Boolean = false,
     val muted: Boolean = false,
     val volume: Int = 2,
     val log: List<String> = emptyList(),
@@ -62,6 +64,7 @@ object Phone {
     @Synchronized fun start(c: Context) {
         if (started) { refresh(); return }
         context = c.applicationContext
+        Prefs.load(context); Texts.load(context); Recents.load(context)
         adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: run { fail("This headset reports no Bluetooth."); return }
         started = true
         audio = CallAudio(context.getSystemService(AudioManager::class.java))
@@ -74,7 +77,16 @@ object Phone {
         if (app.questline.BuildConfig.BUILD_TYPE == "emulator") runCatching { log(links.selfCheck()) }.onFailure { log("Self check: $it") }
         audio.stop()   // in case an earlier run ended mid-call
         refresh()
-        if (adapter.isEnabled) open()
+        if (adapter.isEnabled) { open(); again() }
+    }
+
+    private val saved get() = context.getSharedPreferences("phone", Context.MODE_PRIVATE)
+
+    /** Picks the last iPhone back up, so you only choose it once. */
+    private fun again() {
+        if (!Prefs.now.value.autoConnect) return
+        val a = saved.getString("last", null) ?: return
+        if (runCatching { adapter.getRemoteDevice(a).bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)) connect(a)
     }
 
     private fun open() {
@@ -173,11 +185,16 @@ object Phone {
         socket = s
         val name = describe(d)?.name ?: "Phone"
         PhoneService.start(context)
+        saved.edit().putString("last", d.address).apply()
         val hf = HandsFree(s.inputStream, s.outputStream, { c ->
             val before = ui.value.call
             ui.update { it.copy(call = c, connected = if (c.ready) name else it.connected, connecting = if (c.ready) null else it.connecting) }
-            if (before.phase != c.phase || before.number != c.number) PhoneService.show(context, c)
-            if (c.phase == Phase.Idle && before.phase != Phase.Idle) closeVoice()
+            if (c.ready && !before.ready) { Texts.start(d); Notices.start(context, d) }
+            Recents.follow(context, before, c)
+            val p = Prefs.now.value
+            if (c.phase == Phase.Incoming && p.ring && !p.quiet && !ui.value.voiceOpen) Ringer.start(p.ringVolume) else Ringer.stop()
+            if (before.phase != c.phase || before.number != c.number) Alerts.call(context, c)
+            if (c.phase == Phase.Idle && before.phase != Phase.Idle) { closeVoice(); ui.update { it.copy(voiceDropped = false) } }
         }, ::log)
         handsFree = hf
         thread(name = "hands-free", isDaemon = true) {
@@ -185,10 +202,11 @@ object Phone {
             runCatching { hf.run() }
             slow.interrupt(); runCatching { s.close() }
             if (socket === s) {
+                Recents.follow(context, hf.state, CallState()); Ringer.stop(); Alerts.call(context, CallState())
                 socket = null; handsFree = null; closeVoice(); log("Phone disconnected")
                 val ready = hf.state.ready
                 ui.update { it.copy(connected = null, connecting = null, call = CallState(), problem = if (ready) null else "The iPhone connected but never finished setting up calls.") }
-                PhoneService.stop(context)
+                if (!Texts.ui.value.ready) PhoneService.stop(context)
             }
         }
     }
@@ -197,10 +215,13 @@ object Phone {
         voice?.close(); voice = v
         log("$who opened the voice channel")
         runCatching { audio.start(); log("Told the audio chip to join the call") }.onFailure { log("Audio chip: ${it.message}") }
-        ui.update { it.copy(voiceOpen = true, volume = audio.step, muted = false) }
+        ui.update { it.copy(voiceOpen = true, voiceDropped = false, volume = audio.step, muted = false) }
+        val opened = android.os.SystemClock.elapsedRealtime()
         thread(name = "voice-end", isDaemon = true) {
-            v.waitForEnd()
-            if (voice === v) { voice = null; voiceDown() }
+            val why = v.waitForEnd()
+            val ms = android.os.SystemClock.elapsedRealtime() - opened
+            log("Voice channel ended after $ms ms: $why")
+            if (voice === v) { voice = null; voiceDown(); if (ms < 3000) ui.update { it.copy(voiceDropped = true) } }
             v.close()
         }
     }
@@ -210,7 +231,9 @@ object Phone {
     private fun closeVoice() { val v = voice ?: return; voice = null; v.close(); voiceDown() }
 
     fun answer() { handsFree?.answer() }
-    fun hangUp() { handsFree?.hangUp() }
+    fun hangUp() { if (ui.value.call.phase == Phase.Incoming) Recents.decline(); handsFree?.hangUp() }
+    fun key(c: Char) { handsFree?.key(c) }
+    fun swap() { handsFree?.swap() }
     fun dial(n: String) { handsFree?.dial(n) }
     fun mute() { val m = !ui.value.muted; audio.mute(m); log(if (m) "Mic muted" else "Mic on"); ui.update { it.copy(muted = m) } }
     fun volume(d: Int) { audio.volume(d); log("Call volume ${CallAudio.LEVELS[audio.step]}"); ui.update { it.copy(volume = audio.step) } }
@@ -222,7 +245,10 @@ object Phone {
         thread(isDaemon = true) { runCatching { voiceUp(links.connect(d), "The headset") }.onFailure { log("Voice channel: ${it.message}") } }
     }
 
-    fun disconnect() { runCatching { socket?.close() } }
+    /** Lets go of the call so the iPhone takes its sound back. Texts stay connected. */
+    fun talkOnPhone() { log("Handing the call to the iPhone"); runCatching { socket?.close() } }
+
+    fun disconnect() { saved.edit().remove("last").apply(); Texts.stop(); Notices.stop(); runCatching { socket?.close() }; PhoneService.stop(context) }
 
     private fun fail(s: String) { log(s); ui.update { it.copy(problem = s) } }
     fun log(s: String) {

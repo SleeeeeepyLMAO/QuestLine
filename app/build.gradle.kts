@@ -19,8 +19,8 @@ android {
         applicationId = "app.questline"
         minSdk = 31
         targetSdk = 32
-        versionCode = 1
-        versionName = "0.1 call test"
+        versionCode = 90
+        versionName = "0.9.0"
     }
     signingConfigs {
         create("release") {

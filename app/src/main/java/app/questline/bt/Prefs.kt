@@ -1,0 +1,36 @@
+package app.questline.bt
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable data class Settings(
+    val accent: Int = 0,
+    val autoConnect: Boolean = true,
+    val textPopups: Boolean = true,
+    val callPopups: Boolean = true,
+    val appPopups: Boolean = true,
+    val hideWords: Boolean = false,
+    val quiet: Boolean = false,
+    val ring: Boolean = true,
+    val ringVolume: Int = 7,
+    val quick: List<String> = listOf("Yes", "No", "On my way", "I'm in VR, one minute", "Call you later"),
+    val muted: Set<String> = emptySet(),
+)
+
+object Prefs {
+    val now = MutableStateFlow(Settings())
+    private val json = Json { ignoreUnknownKeys = true }
+    private var context: Context? = null
+
+    fun load(c: Context) {
+        if (context != null) return
+        context = c.applicationContext
+        file(c).getString("settings", null)?.let { s -> runCatching { now.value = json.decodeFromString(s) } }
+    }
+
+    fun set(change: Settings.() -> Settings) { now.value = now.value.change(); context?.let { file(it).edit().putString("settings", json.encodeToString(now.value)).apply() } }
+    private fun file(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+}

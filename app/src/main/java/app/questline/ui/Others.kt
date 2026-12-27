@@ -1,0 +1,135 @@
+package app.questline.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.questline.BuildConfig
+import app.questline.bt.*
+
+@Composable
+fun NoticesScreen(f: Feed, s: Settings) = Column(Modifier.fillMaxSize()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Notifications", style = ty.headlineLarge, modifier = Modifier.weight(1f))
+        if (f.items.any { it.canClear }) Soft("Clear all", icon = Icons.Rounded.DoneAll) { f.items.forEach { Notices.clear(it) } }
+    }
+    Spacer(Modifier.height(16.dp))
+    if (f.items.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (f.ready) Empty("All caught up", "New notifications from any app on your iPhone show up here and pop up in your game.")
+        else Empty("Waiting for your iPhone", "On the iPhone, open Settings, then Bluetooth, and tap the (i) next to your Quest. Turn on Show Notifications.")
+    } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(f.items, { it.uid }) { n ->
+        val muted = n.app in s.muted
+        Row(Modifier.fillMaxWidth().animateItem().clip(RoundedCornerShape(20.dp)).background(C.Surface).padding(18.dp), verticalAlignment = Alignment.Top) {
+            Face(n.appName); Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${n.appName}, ${short(n.time)}", style = ty.bodyMedium, color = C.Muted)
+                if (n.title.isNotEmpty() && n.title != n.appName) Text(n.title, style = ty.titleMedium)
+                if (n.text.isNotEmpty()) Text(n.text, style = ty.bodyLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton({ Prefs.set { copy(muted = if (muted) this.muted - n.app else this.muted + n.app) } }, Modifier.size(52.dp)) { Icon(if (muted) Icons.Rounded.NotificationsOff else Icons.Rounded.NotificationsActive, if (muted) "Allow pop-ups from ${n.appName}" else "Stop pop-ups from ${n.appName}", tint = if (muted) C.End else C.Muted) }
+            if (n.canClear) IconButton({ Notices.clear(n) }, Modifier.size(52.dp)) { Icon(Icons.Rounded.Close, "Clear on the iPhone too", tint = C.Muted) }
+        }
+    } }
+}
+
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Surface).padding(horizontal = 24.dp, vertical = 18.dp)) { Text(title, style = ty.headlineMedium); Spacer(Modifier.height(8.dp)); content() }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings) {
+    var report by remember { mutableStateOf(false) }; var wipe by remember { mutableStateOf(false) }
+    if (report) { Column(Modifier.fillMaxSize()) { Soft("Back to Settings", icon = Icons.Rounded.ArrowBackIosNew) { report = false }; Spacer(Modifier.height(14.dp)); Report(u, t, f) }; return }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Settings", style = ty.headlineLarge)
+        Group("Pop-ups in games") {
+            Toggle("Quiet mode", "No pop-ups and no ringing. Everything still arrives here.", s.quiet) { Prefs.set { copy(quiet = it) } }
+            Toggle("Calls", null, s.callPopups, !s.quiet) { Prefs.set { copy(callPopups = it) } }
+            Toggle("Texts", null, s.textPopups, !s.quiet) { Prefs.set { copy(textPopups = it) } }
+            Toggle("Other apps", "Mute a single app from the Notifications list.", s.appPopups, !s.quiet) { Prefs.set { copy(appPopups = it) } }
+            Toggle("Hide what they say", "Shows who it's from, not the message. Good for recording or casting.", s.hideWords, !s.quiet) { Prefs.set { copy(hideWords = it) } }
+        }
+        Group("Ringing") {
+            Toggle("Ring in the headset", "Your iPhone rings too.", s.ring) { Prefs.set { copy(ring = it) } }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Volume", style = ty.titleMedium, modifier = Modifier.width(92.dp))
+                Slider(s.ringVolume.toFloat(), { v -> Prefs.set { copy(ringVolume = v.toInt()) } }, Modifier.weight(1f), s.ring, 1f..10f, 8, colors = SliderDefaults.colors(thumbColor = C.Line, activeTrackColor = C.Line, inactiveTrackColor = C.Raised, activeTickColor = C.Line, inactiveTickColor = C.Raised))
+                Spacer(Modifier.width(18.dp))
+                var playing by remember { mutableStateOf(false) }
+                LaunchedEffect(playing) { if (playing) { Ringer.start(s.ringVolume); kotlinx.coroutines.delay(2500); Ringer.stop(); playing = false } }
+                Soft("Listen", icon = Icons.Rounded.VolumeUp, enabled = s.ring && !playing) { playing = true }
+            }
+        }
+        Group("Quick replies") {
+            Text("One press sends these from any conversation.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { s.quick.forEach { q -> Row(Modifier.clip(RoundedCornerShape(16.dp)).background(C.Raised).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) { Text(q, style = ty.bodyLarge); IconButton({ Prefs.set { copy(quick = quick - q) } }, Modifier.size(50.dp)) { Icon(Icons.Rounded.Close, "Remove $q", Modifier.size(20.dp), tint = C.Muted) } } } }
+            Spacer(Modifier.height(12.dp)); var n by remember { mutableStateOf("") }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(n, { n = it.take(120) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Add your own", style = ty.bodyLarge) }, textStyle = ty.bodyLarge, shape = RoundedCornerShape(16.dp))
+                Soft("Add", enabled = n.isNotBlank()) { Prefs.set { copy(quick = (quick + n.trim()).distinct()) }; n = "" }
+            }
+        }
+        Group("Color") {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Accents.forEachIndexed { i, (name, color) ->
+                Box(Modifier.size(56.dp).clip(CircleShape).then(if (i == s.accent) Modifier.border(3.dp, C.Text, CircleShape) else Modifier).padding(7.dp).clip(CircleShape).background(color).selectable(i == s.accent, role = Role.RadioButton) { Prefs.set { copy(accent = i) } }.semantics { contentDescription = name })
+            } }
+        }
+        Group("iPhone") {
+            Toggle("Connect when QuestLine opens", null, s.autoConnect) { Prefs.set { copy(autoConnect = it) } }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (u.connected != null || t.ready) Soft("Disconnect", icon = Icons.Rounded.LinkOff) { Phone.disconnect() }
+                Soft("Connection report", icon = Icons.Rounded.Troubleshoot) { report = true }
+                if (!wipe) Soft("Erase history", icon = Icons.Rounded.Delete) { wipe = true } else { Soft("Erase texts and calls from this headset", color = C.Bg) { Texts.clear(); Recents.clear(); wipe = false }; Soft("Keep them") { wipe = false } }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("QuestLine ${BuildConfig.VERSION_NAME}. Your texts and calls stay on this headset. The app has no internet access.", style = ty.bodyMedium, color = C.Muted)
+        }
+    }
+}
+
+@Composable
+private fun Report(u: Ui, t: Inbox, f: Feed) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(C.Surface).padding(22.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+        Column(Modifier.weight(1f)) {
+            Check("Call controls", if (u.call.ready) "connected" else "not connected", if (u.call.ready) true else null)
+            Check("Voice channel", u.voiceReady?.let { if (it) "ready" else "refused" } ?: "checking", u.voiceReady)
+            Check("Call sound", if (u.voiceOpen) "in the headset" else if (u.voiceDropped) "dropped" else "not open", if (u.voiceOpen) true else if (u.voiceDropped) false else null)
+        }
+        Column(Modifier.weight(1f)) {
+            Check("Texts", if (t.ready) "connected" else "not connected", if (t.ready) true else null)
+            Check("Contacts", if (t.book.isEmpty()) "none yet" else "${t.book.size} numbers", if (t.book.isEmpty()) null else true)
+            Check("Notifications", if (f.ready) "connected" else "not connected", if (f.ready) true else null)
+        }
+    }
+    Text("Version ${BuildConfig.VERSION_NAME}, Android ${android.os.Build.VERSION.RELEASE}. This list can show phone numbers, but never what a text says.", style = ty.bodySmall, color = C.Muted)
+    Spacer(Modifier.height(12.dp)); val list = rememberLazyListState()
+    LaunchedEffect(u.log.size) { if (u.log.isNotEmpty()) list.scrollToItem(u.log.lastIndex) }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), list) { items(u.log) { Text(it, fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 20.sp, color = C.Muted) } }
+}
+
+@Composable
+private fun Check(label: String, value: String, good: Boolean?) = Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Text(label, style = ty.bodyMedium, modifier = Modifier.weight(1f)); Text(value, style = ty.bodyMedium, color = when (good) { true -> C.Answer; false -> C.End; null -> C.Muted })
+}

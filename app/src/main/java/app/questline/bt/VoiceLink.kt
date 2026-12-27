@@ -26,8 +26,8 @@ import java.util.UUID
 class VoiceLink(private val context: Context, private val adapter: BluetoothAdapter) {
 
     class Open(private val socket: LocalSocket, private val fd: ParcelFileDescriptor?) : Closeable {
-        /** Blocks until the other side drops the voice channel. */
-        fun waitForEnd() { runCatching { val b = ByteArray(64); while (socket.inputStream.read(b) >= 0) Unit } }
+        /** Blocks until the voice channel ends, then says how it ended. */
+        fun waitForEnd(): String = try { val b = ByteArray(64); while (socket.inputStream.read(b) >= 0) Unit; "Bluetooth closed it" } catch (e: Exception) { "${e.javaClass.simpleName} ${e.message}" }
         override fun close() {
             runCatching { socket.shutdownInput() }; runCatching { socket.shutdownOutput() }
             runCatching { socket.close() }; runCatching { fd?.close() }

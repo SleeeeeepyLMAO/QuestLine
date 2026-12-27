@@ -1,0 +1,137 @@
+package app.questline.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.questline.bt.*
+import app.questline.proto.numberKey
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+@Composable
+fun Messages(t: Inbox, s: Settings) = Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    var writing by remember { mutableStateOf(false) }
+    val open = t.chats.firstOrNull { it.key == t.open }
+    Column(Modifier.weight(0.38f).widthIn(max = 420.dp).fillMaxHeight()) {
+        Soft("New text", Modifier.fillMaxWidth(), Icons.Rounded.Edit) { Texts.open(null); writing = true }
+        Spacer(Modifier.height(12.dp))
+        t.problem?.let { Problem(it) }
+        LazyColumn(Modifier.weight(1f)) {
+            items(t.chats, { it.key }) { c ->
+                Row(Modifier.fillMaxWidth().animateItem().clip(RoundedCornerShape(18.dp)).background(if (c.key == t.open) C.Raised else C.Bg)
+                    .clickable(role = Role.Button) { writing = false; Texts.open(c.key) }.heightIn(min = 76.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Face(c.name); Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row { Text(c.title, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp)); Text(short(c.last), style = ty.bodySmall, color = C.Muted) }
+                        Text(c.messages.lastOrNull()?.let { if (it.state == Delivery.Received) it.text else "You: ${it.text}" }.orEmpty().replace('\n', ' '), style = ty.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (c.unread > 0) C.Text else C.Muted)
+                    }
+                    if (c.unread > 0) { Spacer(Modifier.width(10.dp)); Count(c.unread) }
+                }
+            }
+        }
+    }
+    Box(Modifier.weight(0.62f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(C.Surface)) {
+        when {
+            open != null -> key(open.key) { Thread(open, s) }
+            writing -> NewText(t) { writing = false }
+            else -> Column(Modifier.align(Alignment.Center).padding(32.dp).widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (t.chats.isEmpty()) "No texts yet" else "Pick a conversation", style = ty.headlineMedium); Spacer(Modifier.height(8.dp))
+                Text("Texts you send from the iPhone itself don't show up here. Apple only shares the ones you receive.", style = ty.bodyLarge, color = C.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Problem(text: String) = Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).padding(16.dp)) {
+    Text(text, style = ty.titleMedium); Spacer(Modifier.height(6.dp))
+    Text("On the iPhone, open Settings, then Bluetooth, and tap the (i) next to your Quest. Turn on Show Notifications and Sync Contacts. It retries by itself.", style = ty.bodyMedium, color = C.Muted)
+}
+
+@Composable
+private fun Thread(c: Chat, s: Settings) = Column(Modifier.fillMaxSize().padding(20.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(c.title, style = ty.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (c.name.isNotEmpty()) Text(c.address, style = ty.bodyMedium, color = C.Muted) }
+        if ('@' !in c.address) Soft("Call", icon = Icons.Rounded.Call) { Phone.dial(c.address) }
+    }
+    Spacer(Modifier.height(12.dp))
+    val list = rememberLazyListState()
+    LaunchedEffect(c.key, c.messages.size) { if (c.messages.isNotEmpty()) { if (list.layoutInfo.totalItemsCount <= 1) list.scrollToItem(c.messages.lastIndex) else list.animateScrollToItem(c.messages.lastIndex) } }
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
+        items(c.messages, { it.id }) { m ->
+            val mine = m.state != Delivery.Received
+            Column(Modifier.fillMaxWidth().animateItem(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                Text(m.text, style = ty.bodyLarge, color = if (mine) C.Bg else C.Text, modifier = Modifier.widthIn(max = 460.dp).clip(RoundedCornerShape(18.dp)).background(if (mine) C.Line else C.Raised)
+                    .then(if (m.state == Delivery.Failed) Modifier.clickable { Texts.retry(c, m) } else Modifier).padding(horizontal = 16.dp, vertical = 10.dp))
+                Text(when (m.state) { Delivery.Sending -> "Sending"; Delivery.Failed -> "Not sent. Press the text to try again."; else -> short(m.time) }, style = ty.bodySmall, color = if (m.state == Delivery.Failed) C.End else C.Muted, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { s.quick.forEach { q -> Soft(q) { Texts.send(c.address, q) } } }
+    Spacer(Modifier.height(10.dp))
+    Compose(c.key) { Texts.send(c.address, it) }
+}
+
+@Composable
+private fun Compose(key: String, enabled: Boolean = true, onSend: (String) -> Unit) {
+    var s by remember(key) { mutableStateOf("") }
+    val go = { if (s.isNotBlank() && enabled) { onSend(s); s = "" } }
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(s, { s = it }, Modifier.weight(1f), placeholder = { Text("Text", style = ty.bodyLarge) }, textStyle = ty.bodyLarge, maxLines = 4, shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { go() }))
+        Big("Send", enabled = s.isNotBlank() && enabled) { go() }
+    }
+}
+
+@Composable
+private fun NewText(t: Inbox, onDone: () -> Unit) = Column(Modifier.fillMaxSize().padding(20.dp)) {
+    var to by remember { mutableStateOf("") }; var pick by remember { mutableStateOf<Book?>(null) }
+    val typed = to.trim(); val number = pick?.number ?: typed.takeIf { x -> '@' in x || (x.count { it.isDigit() } >= 3 && x.none { it.isLetter() }) }
+    Text("New text", style = ty.headlineMedium); Spacer(Modifier.height(12.dp))
+    OutlinedTextField(pick?.name ?: to, { to = it; pick = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name, number or Apple ID email") }, textStyle = ty.titleMedium, shape = RoundedCornerShape(16.dp))
+    Spacer(Modifier.height(10.dp))
+    LazyColumn(Modifier.weight(1f)) {
+        if (pick == null) items(t.book.filter { typed.isEmpty() || it.name.contains(typed, true) || (typed.any(Char::isDigit) && numberKey(it.number).contains(numberKey(typed))) }.take(60)) { b ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { pick = b }.heightIn(min = 60.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Face(b.name, 40.dp); Spacer(Modifier.width(12.dp)); Text(b.name, style = ty.titleMedium, modifier = Modifier.weight(1f), maxLines = 1); Text(b.number, style = ty.bodyMedium, color = C.Muted)
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Compose("new", number != null) { s -> number?.let { Texts.send(it, s); Texts.open(numberKey(it)); onDone() } }
+}
+
+fun short(ms: Long): String {
+    if (ms == 0L) return ""
+    val d = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+    return when {
+        d.toLocalDate() == LocalDate.now() -> d.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+        d.toLocalDate().isAfter(LocalDate.now().minusDays(6)) -> d.format(DateTimeFormatter.ofPattern("EEE"))
+        else -> d.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT))
+    }
+}
