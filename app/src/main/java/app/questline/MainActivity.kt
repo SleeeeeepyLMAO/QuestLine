@@ -16,60 +16,96 @@ import app.questline.bt.*
 import app.questline.call.FaceTime
 import app.questline.call.Link
 import app.questline.ui.*
+import app.questline.home.Place
+import app.questline.home.Shell
+import app.questline.net.Api
+import app.questline.net.Backend
+import app.questline.net.Server
+import app.questline.social.LineService
+import app.questline.social.Social
+import app.questline.talk.Room
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 class MainActivity : ComponentActivity() {
-    private var allowed by mutableStateOf(false)
+    /** The iPhone part is the only thing that needs Bluetooth, so it asks for it by itself. */
+    private var near by mutableStateOf(false)
     private var popups by mutableStateOf(true)
-    private val capture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.takeIf { r.resultCode == RESULT_OK }?.let { Link.share(it) } }
     private var tab by mutableStateOf(Tab.Messages)
-    private val need = buildList {
-        add(Manifest.permission.BLUETOOTH_CONNECT); add(Manifest.permission.BLUETOOTH_SCAN); add(Manifest.permission.RECORD_AUDIO); add(Manifest.permission.BLUETOOTH_ADVERTISE)
-        if (Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
-    }
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { check() }
+    private var place by mutableStateOf(Place.Friends)
+    private var chat by mutableStateOf<String?>(null)
+    private var phoneOnly by mutableStateOf(false)
+    private var asked = false
+    private var after: (() -> Unit)? = null
+    private val capture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.takeIf { r.resultCode == RESULT_OK }?.let { if (Room.ui.value.on) Room.share(it) else Link.share(it) } }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { check(); after?.invoke(); after = null }
+    private val bluetooth = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE)
+    private fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+    private val testing = BuildConfig.BUILD_TYPE == "emulator"
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         runCatching { HiddenApiBypass.addHiddenApiExemptions("") }.onFailure { Phone.log("System access: ${it.message}") }
-        Prefs.load(this); Texts.load(this); Recents.load(this)
-        check(); go(intent)
-        val demo = if (BuildConfig.BUILD_TYPE == "emulator") intent.getStringExtra("demo") else null
-        demo?.let { tab = Demo.tab(it) }
-        if (BuildConfig.BUILD_TYPE == "emulator" && intent.hasExtra("pop")) android.os.Handler(mainLooper).postDelayed({ Screen.visible = false; Alerts.test(this); startActivity(PopActivity.intent(this, "Mom", "Dinner is in 20 minutes", "Messages", "5551234567", intent.getStringExtra("pop") == "call")) }, 6000)
-        if (BuildConfig.BUILD_TYPE == "emulator" && intent.hasExtra("rehearse")) kotlin.concurrent.thread { Texts.rehearse() }
-        if (BuildConfig.BUILD_TYPE == "emulator") intent.getStringExtra("broker")?.let { Link.testBroker = it }
-        if (BuildConfig.BUILD_TYPE == "emulator") intent.getStringExtra("fthome")?.let { FaceTime.testHome = it; if (allowed) FaceTime.open(this, "$it/ft.html"); tab = Tab.Calls }
+        Prefs.load(this); Texts.load(this); Recents.load(this); Server.load(this); Room.load(this)
+        if (testing) intent.getStringExtra("server")?.let { Server.pin(Backend(it, intent.getStringExtra("key").orEmpty(), intent.getStringExtra("meta").orEmpty())) }
+        Social.load(this); check()
+        val demo = if (testing) intent.getStringExtra("demo") else null
+        demo?.let { tab = Demo.tab(it); place = Place.Phone; phoneOnly = true }
+        if (testing) intent.getStringExtra("as")?.let { n -> lifecycleScope.launch { if (Api.session.value == null) runCatching { Api.enter("signin") { put("username", kotlinx.serialization.json.JsonPrimitive(n)); put("password", kotlinx.serialization.json.JsonPrimitive("correct horse 9")) } }; Social.begin() } }
+        if (testing) intent.getStringExtra("room")?.let { k -> lifecycleScope.launch { while (Social.world.value.chats.isEmpty()) kotlinx.coroutines.delay(300)
+            val w = Social.world.value; val c = w.chats.first { it.group == (k != "one") }; val n = if (k == "one") 1 else if (k == "share") 3 else 5; val g = c.people.filter { it.id != w.me?.id }.take(n)
+            val talk = g.mapIndexed { i, x -> x.id to if (i % 2 == 0) 0.75f else 0f }.toMap(); Room.loud.value = talk
+            Room.ui.value = app.questline.talk.RoomState(c.id, app.questline.social.CallCard(id = "demo", chat = c.id), c.title(w.me?.id), since = System.currentTimeMillis() - 754_000, guests = g.mapIndexed { i, x -> app.questline.talk.Guest(x, true, i == 1, k == "share" && i == 0) }, picture = if (k == "share") "1600 × 900, 40 fps" else "") } }
+        go(intent)
+        if (!has(Manifest.permission.RECORD_AUDIO) || (Build.VERSION.SDK_INT >= 33 && !has("android.permission.POST_NOTIFICATIONS"))) ask.launch(listOfNotNull(Manifest.permission.RECORD_AUDIO, "android.permission.POST_NOTIFICATIONS".takeIf { Build.VERSION.SDK_INT >= 33 }).toTypedArray())
+        C.Line = app.questline.home.hue(Prefs.now.value.tint)
         setContent {
             QuestLineTheme {
-                if (!allowed) Permission(onAsk = { ask.launch(need.toTypedArray()) }) {
-                    runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
-                } else {
-                    val p by Phone.ui.collectAsStateWithLifecycle(); val t by Texts.ui.collectAsStateWithLifecycle()
-                    val f by Notices.ui.collectAsStateWithLifecycle(); val s by Prefs.now.collectAsStateWithLifecycle()
-                    val r by Recents.list.collectAsStateWithLifecycle(); val at by Recents.since.collectAsStateWithLifecycle()
-                    val l by Link.ui.collectAsStateWithLifecycle()
-                    val doors = remember { Doors(window = { if (!Alerts.canWindow(this)) runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } }, share = { capture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent()) }, popups = { if (Build.VERSION.SDK_INT >= 33 && !asked) { asked = true; ask.launch(arrayOf("android.permission.POST_NOTIFICATIONS")) } else runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } } }) }
-                    if (demo != null) { LaunchedEffect(Unit) { Texts.ui.value = Demo.texts(demo, Texts.ui.value) }; Home(Demo.phone(demo, p), t, Demo.feed(demo), if (demo == "empty") emptyList() else Demo.past(), remember { System.currentTimeMillis() - 83_000 }, s, if (demo.startsWith("link")) Demo.link(demo) else l, popups && demo != "blocked", doors, tab) { tab = it } }
-                    else Home(p, t, f, r, at, s, l, popups, doors, tab) { tab = it }
+                val p by Phone.ui.collectAsStateWithLifecycle(); val s by Prefs.now.collectAsStateWithLifecycle(); val l by Link.ui.collectAsStateWithLifecycle()
+                LaunchedEffect(p.call.phase) { if (p.call.phase == app.questline.proto.Phase.Incoming) { place = Place.Phone; if (Api.session.value == null) phoneOnly = true } }
+                val doors = remember { Doors(window = ::allowWindow, share = ::share, popups = ::allowPopups) }
+                Shell(place, { place = it }, chat, { chat = it }, s, popups, ::allowPopups, ::allowWindow, ::share, p.connected != null, phoneOnly, { phoneOnly = it }) {
+                    val t by Texts.ui.collectAsStateWithLifecycle(); val f by Notices.ui.collectAsStateWithLifecycle(); val r by Recents.list.collectAsStateWithLifecycle(); val at by Recents.since.collectAsStateWithLifecycle()
+                    if (demo != null) LaunchedEffect(Unit) { Texts.ui.value = Demo.texts(demo, Texts.ui.value) }
+                    if (demo != null) PhoneHome(demo != "ask", {}, {}, Demo.phone(demo, p), t, Demo.feed(demo), Demo.past(), remember { System.currentTimeMillis() - 83_000 }, s, if (demo.startsWith("link")) Demo.link(demo) else l, true, doors, tab) { tab = it }
+                    else PhoneHome(near, { ask.launch(bluetooth) }, ::appSettings, p, t, f, r, at, s, l, popups, doors, tab) { tab = it }
                 }
             }
         }
     }
 
+    private fun appSettings() { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } }
+    private fun allowWindow() { if (!Alerts.canWindow(this)) runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } }
+    private fun allowPopups() { if (Build.VERSION.SDK_INT >= 33 && !asked) { asked = true; ask.launch(arrayOf("android.permission.POST_NOTIFICATIONS")) } else runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }.onFailure { appSettings() } }
+    private fun share() = capture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent())
+    /** A call without a microphone is no use, so it asks first when it has to. */
+    private fun withMic(go: () -> Unit) { if (has(Manifest.permission.RECORD_AUDIO)) go() else { after = { if (has(Manifest.permission.RECORD_AUDIO)) go() else Social.problem.value = "QuestLine needs the microphone for calls." }; ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) } }
+
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); go(i) }
-    override fun onResume() { super.onResume(); popups = Alerts.allowed(this); check() }
+    override fun onResume() { super.onResume(); popups = Alerts.allowed(this); check(); app.questline.net.Line.nudge(); if (Api.session.value != null) Social.refresh() }
     override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); Screen.visible = f; popups = Alerts.allowed(this) }
     override fun onPause() { Screen.visible = false; super.onPause() }
 
-    private fun go(i: Intent) { i.getStringExtra("facetime")?.takeIf { FaceTime.valid(it) }?.let { if (allowed) FaceTime.open(this, it); tab = Tab.Calls; i.removeExtra("facetime"); return }
-        if (i.getBooleanExtra("accept", false)) { i.removeExtra("accept"); tab = Tab.Calls; if (Phone.ui.value.call.phase == app.questline.proto.Phase.Incoming) accept(); return }
-        i.getStringExtra("chat")?.let { Texts.open(it); tab = Tab.Messages }; i.getStringExtra("tab")?.let { n -> Tab.entries.firstOrNull { it.name == n }?.let { tab = it } } }
+    private fun go(i: Intent) {
+        val u = i.data; i.data = null
+        if (u?.scheme == "questline") when (u.host) {
+            "auth" -> { val code = u.getQueryParameter("code"); if (code != null) lifecycleScope.launch { Social.attempt(false) { Api.finish(code); Social.begin() }?.let { Social.problem.value = it } } else Social.problem.value = "Signing in was cancelled." }
+            // Only ever answers the call that is ringing right now, whatever the link says.
+            "call" -> Social.ringing.value?.takeIf { it.id == u.lastPathSegment }?.let { c -> withMic { Room.join(c) } }
+            "chat" -> { place = Place.Chats; chat = u.lastPathSegment }
+            "friends" -> place = Place.Friends
+            "settings" -> place = Place.You
+            "phone" -> { place = Place.Phone; if (u.lastPathSegment == "answer") { tab = Tab.Calls; if (Phone.ui.value.call.phase == app.questline.proto.Phase.Incoming) accept() } else { u.getQueryParameter("chat")?.let { Texts.open(it) }; Tab.entries.firstOrNull { it.name == u.lastPathSegment }?.let { tab = it } } }
+        }
+        i.getStringExtra("facetime")?.takeIf { FaceTime.valid(it) }?.let { FaceTime.open(this, it); place = Place.Phone; tab = Tab.Calls; i.removeExtra("facetime"); return }
+        if (i.getBooleanExtra("accept", false)) { i.removeExtra("accept"); place = Place.Phone; tab = Tab.Calls; if (Phone.ui.value.call.phase == app.questline.proto.Phase.Incoming) accept(); return }
+        i.getStringExtra("chat")?.let { Texts.open(it); place = Place.Phone; tab = Tab.Messages }; i.getStringExtra("tab")?.let { n -> Tab.entries.firstOrNull { it.name == n }?.let { place = Place.Phone; tab = it } }
+    }
 
-    private var asked = false
     private fun check() {
         popups = Alerts.allowed(this)
-        allowed = need.take(2).all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        if (allowed) Phone.start(this)
+        near = bluetooth.take(2).all(::has)
+        if (near) Phone.start(this)
     }
 }

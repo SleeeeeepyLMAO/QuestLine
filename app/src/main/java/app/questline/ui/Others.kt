@@ -80,45 +80,8 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings, popups: Boolean, doors
     var report by remember { mutableStateOf(false) }; var wipe by remember { mutableStateOf(false) }
     if (report) { Column(Modifier.fillMaxSize()) { Soft("Back to Settings", icon = Icons.Rounded.ArrowBackIosNew) { report = false }; Spacer(Modifier.height(14.dp)); Report(u, t, f) }; return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Settings", style = ty.headlineLarge)
-        Group("Pop-ups in games") {
-            Toggle("Quiet mode", "No pop-ups and no ringing. Everything still arrives here.", s.quiet) { Prefs.set { copy(quiet = it) } }
-            Toggle("Calls", null, s.callPopups, !s.quiet) { Prefs.set { copy(callPopups = it) } }
-            Toggle("Texts", null, s.textPopups, !s.quiet) { Prefs.set { copy(textPopups = it) } }
-            Toggle("Other apps", "Mute a single app from the Notifications list.", s.appPopups, !s.quiet) { Prefs.set { copy(appPopups = it) } }
-            Toggle("Hide what they say", "Shows who it's from, not the message. Good for recording or casting.", s.hideWords, !s.quiet) { Prefs.set { copy(hideWords = it) } }
-            Spacer(Modifier.height(8.dp)); val c = androidx.compose.ui.platform.LocalContext.current; val scope = rememberCoroutineScope(); var wait by remember { mutableIntStateOf(0) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!popups) Soft("Allow pop-ups", icon = Icons.Rounded.Notifications, onClick = doors.popups)
-                Soft(if (wait > 0) "Pop-up in $wait" else "Send a test in 10 seconds", icon = Icons.Rounded.NotificationsActive, enabled = popups && wait == 0) { scope.launch { for (i in 10 downTo 1) { wait = i; kotlinx.coroutines.delay(1000) }; wait = 0 }; android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Alerts.test(c.applicationContext) }, 10_000) }
-                Text(if (popups) "Open a game and wait for it." else "Blocked by your Quest right now.", style = ty.bodyMedium, color = if (popups) C.Muted else C.End)
-            }
-        }
-        Group("If pop-ups don't show") {
-            Toggle("Short message too", "Shows a second, plainer message. Turn it off if you see everything twice.", s.backup, !s.quiet) { Prefs.set { copy(backup = it) } }
-            Toggle("Open a small window", "Opens a QuestLine window for new texts and calls. Some games may pause.", s.window, !s.quiet) { on -> Prefs.set { copy(window = on) }; if (on) doors.window() }
-            Spacer(Modifier.height(10.dp))
-            Text("Meta's own iPhone pop-ups", style = ty.titleMedium)
-            Text("Some headsets keep pop-ups from sideloaded apps in the notification tray. Meta's own are allowed over games. On your iPhone, open the Meta Horizon app, pick your headset under Devices, and turn on Phone Notifications.", style = ty.bodyMedium, color = C.Muted)
-        }
-        Group("Vibration") {
-            Toggle("Vibrate the controllers", "Once for a notification, on and off for a call.", s.buzz, !s.quiet) { Prefs.set { copy(buzz = it) } }
-            val c = androidx.compose.ui.platform.LocalContext.current; val n = remember { Buzz.count(c) }; val scope = rememberCoroutineScope()
-            Spacer(Modifier.height(6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Soft("Try once", enabled = s.buzz && !s.quiet && n > 0) { Buzz.once(c) }; Soft("Try a call", enabled = s.buzz && !s.quiet && n > 0) { Buzz.ring(c); scope.launch { kotlinx.coroutines.delay(4000) }.invokeOnCompletion { Buzz.stop() } }
-                Text(if (n > 0) "If nothing shakes, your Quest is keeping the motors to itself." else "This headset isn't letting apps reach the controllers' motors.", style = ty.bodyMedium, color = if (n > 0) C.Muted else C.End)
-            }
-        }
-        Group("Ringing") {
-            Toggle("Ring in the headset", "Your iPhone rings too.", s.ring) { Prefs.set { copy(ring = it) } }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Volume", style = ty.titleMedium, modifier = Modifier.width(92.dp))
-                Slider(s.ringVolume.toFloat(), { v -> Prefs.set { copy(ringVolume = v.toInt()) } }, Modifier.weight(1f), s.ring, 1f..10f, 8, colors = SliderDefaults.colors(thumbColor = C.Line, activeTrackColor = C.Line, inactiveTrackColor = C.Raised, activeTickColor = C.Line, inactiveTickColor = C.Raised))
-                Spacer(Modifier.width(18.dp))
-                var playing by remember { mutableStateOf(false) }
-                LaunchedEffect(playing) { if (playing) { Ringer.start(s.ringVolume); kotlinx.coroutines.delay(2500); Ringer.stop(); playing = false } }
-                Soft("Listen", icon = Icons.Rounded.VolumeUp, enabled = s.ring && !playing) { playing = true }
-            }
+                Group("Pop-ups") {
+            Toggle("Other iPhone apps", "Mute a single app from the Notifications list. Calls, texts and quiet mode are in the main Settings.", s.appPopups, !s.quiet) { Prefs.set { copy(appPopups = it) } }
         }
         Group("FaceTime from VR") { FaceSetup(t, s); Spacer(Modifier.height(8.dp)); Toggle("Accept calls in the headset", "Accept moves a call to FaceTime, where your Quest's mic and speakers work.", s.inVr) { Prefs.set { copy(inVr = it) } }; Toggle("Sharper screen sharing", "More detail, less smooth. Off is best for fast games.", s.sharp) { Prefs.set { copy(sharp = it) } } }
         Group("Quick replies") {
@@ -130,11 +93,6 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings, popups: Boolean, doors
                 Soft("Add", enabled = n.isNotBlank()) { Prefs.set { copy(quick = (quick + n.trim()).distinct()) }; n = "" }
             }
         }
-        Group("Color") {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { Accents.forEachIndexed { i, (name, color) ->
-                Box(Modifier.size(56.dp).clip(CircleShape).then(if (i == s.accent) Modifier.border(3.dp, C.Text, CircleShape) else Modifier).padding(7.dp).clip(CircleShape).background(color).selectable(i == s.accent, role = Role.RadioButton) { Prefs.set { copy(accent = i) } }.semantics { contentDescription = name })
-            } }
-        }
         Group("iPhone") {
             Toggle("Connect when QuestLine opens", null, s.autoConnect) { Prefs.set { copy(autoConnect = it) } }
             Spacer(Modifier.height(8.dp))
@@ -144,7 +102,7 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings, popups: Boolean, doors
                 if (!wipe) Soft("Erase history", icon = Icons.Rounded.Delete) { wipe = true } else { Soft("Erase texts and calls from this headset", color = C.Bg) { Texts.clear(); Recents.clear(); wipe = false }; Soft("Keep them") { wipe = false } }
             }
             Spacer(Modifier.height(14.dp))
-            Text("QuestLine ${BuildConfig.VERSION_NAME}. Texts, contacts and call history stay on this headset. Only headset calls use the internet, and those go straight to the person you called.", style = ty.bodyMedium, color = C.Muted)
+            Text("QuestLine ${BuildConfig.VERSION_NAME}. Your iPhone's texts, contacts and call history stay on this headset and never go to QuestLine's server.", style = ty.bodyMedium, color = C.Muted)
         }
     }
 }

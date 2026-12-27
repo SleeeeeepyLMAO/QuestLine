@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuestLine privacy</title>
+<meta name="theme-color" content="#141a22">
+<link rel="icon" href="icon.svg">
+<style>
+@font-face{font-family:Lexend;src:url(lexend.woff2) format("woff2");font-weight:300 700;font-display:swap}
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark;--bg:#141a22;--card:#1e2631;--up:#2b3543;--text:#f2f4f7;--dim:#b0bac7;--line:#ffd166}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:400 18px/1.6 Lexend,system-ui,sans-serif;overflow-x:hidden}
+main,footer{width:min(1120px,100% - 40px);margin-inline:auto}
+h1,h2,h3,p{margin:0;text-wrap:pretty}
+h1{font-size:clamp(40px,6.6vw,76px);line-height:1.06;font-weight:600;letter-spacing:-.025em;max-width:13ch;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,40px);line-height:1.15;font-weight:600;letter-spacing:-.015em}
+h3{font-size:21px;line-height:1.3;font-weight:600}
+.dim{color:var(--dim)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:20px;padding:28px 0 clamp(48px,9vh,104px)}
+.brand img{width:40px;height:40px;border-radius:11px}
+.lead{font-size:clamp(19px,2vw,22px);color:var(--dim);max-width:34ch;margin:22px 0 34px}
+.get{display:inline-block;padding:20px 38px;border-radius:18px;background:var(--line);color:var(--bg);font-weight:600;font-size:21px;text-decoration:none;transition:transform .18s cubic-bezier(.3,1.4,.6,1),background .15s}
+.get:hover{transform:scale(1.03);background:#ffdf94}.get:active{transform:scale(.97)}
+a:focus-visible{outline:3px solid var(--text);outline-offset:4px}
+#info,.alt{margin-top:14px;font-size:15px}.alt{margin-top:4px}.alt a{color:var(--text);display:inline-block;padding:10px 0}
+.shot{display:block;width:100%;height:auto;border-radius:clamp(14px,2.4vw,28px) clamp(14px,2.4vw,28px) 0 0;-webkit-mask:linear-gradient(#000 72%,transparent);mask:linear-gradient(#000 72%,transparent);margin-top:clamp(44px,7vh,76px);background:var(--card)}
+section{margin-top:clamp(72px,12vh,128px)}
+.pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,5vw,64px);align-items:center;margin-top:clamp(56px,9vh,96px)}
+.pair p{margin-top:12px}
+.pair img{display:block;width:100%;height:auto;border-radius:22px}
+.pair:nth-child(even){grid-template-columns:minmax(0,7fr) minmax(0,5fr)}.pair:nth-child(even) div{order:2}
+ol{list-style:none;margin:30px 0 0;padding:0;counter-reset:s;display:grid;gap:14px}
+li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:18px;padding:22px 24px;border-radius:20px;background:var(--card)}
+li:before{content:counter(s);display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--up);color:var(--line);font-weight:600}
+li p{color:var(--dim);margin-top:4px}
+.beta{display:inline-block;vertical-align:middle;padding:3px 10px;border-radius:9px;background:var(--up);color:var(--line);font-size:14px;letter-spacing:.04em}
+.note{border-radius:24px;background:var(--card);padding:clamp(24px,4vw,40px)}
+.note p{margin-top:12px;max-width:66ch}
+footer{margin-top:clamp(72px,12vh,128px);padding:28px 0 44px;color:var(--dim);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 28px}
+footer a{color:var(--text)}
+@media (max-width:760px){.pair,.pair:nth-child(even){grid-template-columns:1fr}.pair:nth-child(even) div{order:0}.get{display:block;text-align:center}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.doc{max-width:760px}.doc h1{font-size:clamp(36px,5vw,56px)}.doc h2{font-size:25px;margin-top:44px}.doc p{color:var(--dim);margin-top:12px}.doc a{color:var(--text)}.doc .brand{color:var(--text);text-decoration:none}
+.doc~footer{max-width:760px}</style>
+</head>
+<body>
+<main class="doc">
+<a class="brand" href="./"><img src="icon.svg" alt="">QuestLine</a>
+<h1>What QuestLine keeps</h1>
+<p>Last changed December 27, 2026. QuestLine is a small one-person project. It has no ads, sells nothing and doesn't track you.</p>
+<h2>On the server</h2>
+<p>Your username, display name, color, a scrambled copy of your password and recovery code, your friends, blocks, chats, messages, and a list of when calls started and ended. If you sign in with Google or Microsoft, it also keeps the email address they send. The server runs on Supabase.</p>
+<p>Messages are encrypted on their way to the server, but they aren't end-to-end encrypted. Whoever runs the server could technically read them, so don't send passwords or anything you'd regret.</p>
+<h2>Calls and screen sharing</h2>
+<p>Sound and video go straight between headsets, encrypted. The people in your call can see your internet address, the way most calling apps without a middle server work. When a direct connection isn't possible, a relay passes the encrypted call along without being able to open it. Nothing is recorded.</p>
+<h2>iPhone Connection</h2>
+<p>Texts, contacts and notifications from a paired iPhone stay on your headset. They never go to QuestLine's server.</p>
+<h2>Age</h2>
+<p>You need to be at least 13 to make an account.</p>
+<h2>Deleting your account</h2>
+<p>Open You, then Account, and press Delete account. Your profile, friends and sign-in are removed right away, and your name comes off messages you sent. The words of messages in chats with other people stay in those chats.</p>
+<h2>Questions or reports</h2>
+<p>Report someone from their profile in the app, or <a href="https://github.com/SleeeeeepyLMAO/QuestLine/issues">open an issue on GitHub</a>. Issues are public, so leave private details out.</p>
+</main>
+<footer><a href="./">Back to QuestLine</a><span>Not made or endorsed by Apple or Meta.</span></footer>
+</body>
+</html>

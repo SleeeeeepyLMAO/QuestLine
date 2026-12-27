@@ -22,10 +22,15 @@ val Accents = listOf(
     "Lilac" to Color(0xFFC9B6FF), "Coral" to Color(0xFFFFA48E), "Paper" to Color(0xFFE9E4DA),
 )
 
+/** Everyone has a color: the circle, and the letter on it. */
+val Hues = listOf(0xFFFFD166 to 0xFF3A2A00, 0xFF7FE0B2 to 0xFF06351F, 0xFF8CC8FF to 0xFF07294A, 0xFFC0A8FF to 0xFF26134F, 0xFFFF9F8A to 0xFF4A140A, 0xFFFF9CCB to 0xFF4A0C2B, 0xFFCDE870 to 0xFF2B3500, 0xFFE9DCC3 to 0xFF3A2F1B)
+
 object C {
-    val Bg = Color(0xFF141A22)
-    val Surface = Color(0xFF1E2631)
-    val Raised = Color(0xFF2B3543)
+    /** Behind a call, darker than everything else so the people stand out. */
+    val Stage = Color(0xFF0B0F15)
+    val Bg = Color(0xFF121821)
+    val Surface = Color(0xFF1B2430)
+    val Raised = Color(0xFF293444)
     val Text = Color(0xFFF2F4F7)
     val Muted = Color(0xFFB0BAC7)
     /** The accent, picked in Settings. */

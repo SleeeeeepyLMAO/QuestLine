@@ -4,6 +4,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -33,19 +34,11 @@ class Doors(val window: () -> Unit = {}, val share: () -> Unit, val popups: () -
 enum class Tab(val icon: ImageVector) { Messages(Icons.Rounded.ChatBubble), Calls(Icons.Rounded.Call), Contacts(Icons.Rounded.Group), Notifications(Icons.Rounded.Notifications), Settings(Icons.Rounded.Settings) }
 
 @Composable
-fun Permission(onAsk: () -> Unit, onSettings: () -> Unit) = Surface(Modifier.fillMaxSize(), color = C.Bg) {
-    Row(Modifier.fillMaxSize().padding(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(56.dp)) {
-        Column(Modifier.weight(1f).widthIn(max = 560.dp)) {
-            Text("Your iPhone, without taking the headset off", style = ty.headlineLarge); Spacer(Modifier.height(14.dp))
-            Text("QuestLine needs three things from your Quest first.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(28.dp))
-            Big("Allow access", onClick = onAsk); Spacer(Modifier.height(12.dp)); Soft("I already said no, open settings", onClick = onSettings)
-        }
-        Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(C.Surface).padding(28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            Why(Icons.Rounded.Bluetooth, "Nearby devices", "To reach your iPhone over Bluetooth.")
-            Why(Icons.Rounded.Mic, "Microphone", "To talk on calls from the headset.")
-            Why(Icons.Rounded.Notifications, "Notifications", "So calls and texts can pop up in a game.")
-        }
-    }
+fun Permission(onAsk: () -> Unit, onSettings: () -> Unit) = Column(Modifier.widthIn(max = 620.dp)) {
+    Text("Connect your iPhone", style = ty.headlineLarge); Spacer(Modifier.height(10.dp))
+    Text("QuestLine talks to your iPhone over Bluetooth, the way a car does.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(24.dp))
+    Why(Icons.Rounded.Bluetooth, "Nearby devices", "Lets your Quest find and reach the iPhone."); Spacer(Modifier.height(26.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Big("Allow Bluetooth", onClick = onAsk); Soft("I said no before", onClick = onSettings) }
 }
 
 @Composable
@@ -53,21 +46,20 @@ private fun Why(icon: ImageVector, title: String, text: String) = Row(verticalAl
     Icon(icon, null, Modifier.size(30.dp), tint = C.Line); Spacer(Modifier.width(18.dp)); Column { Text(title, style = ty.titleMedium); Text(text, style = ty.bodyLarge, color = C.Muted) }
 }
 
+/** Everything that needs the iPhone, in one place. */
 @Composable
-fun Home(u: Ui, t: Inbox, f: Feed, past: List<Past>, since: Long?, s: Settings, l: LinkState, popups: Boolean, doors: Doors, tab: Tab, onTab: (Tab) -> Unit) = Surface(Modifier.fillMaxSize(), color = C.Bg) {
+fun PhoneHome(allowed: Boolean, onAsk: () -> Unit, onSettings: () -> Unit, u: Ui, t: Inbox, f: Feed, past: List<Past>, since: Long?, s: Settings, l: LinkState, popups: Boolean, doors: Doors, tab: Tab, onTab: (Tab) -> Unit) = Column(Modifier.fillMaxSize()) {
     LaunchedEffect(u.call.phase) { if (u.call.phase == Phase.Incoming) onTab(Tab.Calls) }
-    LaunchedEffect(s.accent) { C.Line = Accents.getOrElse(s.accent) { Accents[0] }.second }
     val linked = u.connected != null || t.ready
-    Row(Modifier.fillMaxSize().imePadding()) {
-        Column(Modifier.width(216.dp).fillMaxHeight().padding(start = 18.dp, top = 24.dp, bottom = 22.dp)) {
-            Tab.entries.forEach { x -> Rail(x, x == tab, when (x) { Tab.Messages -> t.chats.sumOf { it.unread }; else -> 0 }, x == Tab.Calls && (u.call.phase != Phase.Idle || l.stage != Stage.Off)) { onTab(x) }; Spacer(Modifier.height(6.dp)) }
-            Spacer(Modifier.weight(1f)); Status(u, t)
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("iPhone Connection", style = ty.headlineLarge); Spacer(Modifier.width(14.dp)); Beta(); Spacer(Modifier.weight(1f)); Status(u, t)
         }
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 22.dp, end = 26.dp, top = 24.dp, bottom = 24.dp)) {
-        AnimatedVisibility(!popups) { Row(Modifier.padding(bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.Raised).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.NotificationsOff, null, tint = C.End); Spacer(Modifier.width(14.dp))
-            Text("Your Quest is blocking QuestLine's pop-ups", style = ty.titleMedium, modifier = Modifier.weight(1f)); Spacer(Modifier.width(12.dp)); Soft("Allow", color = C.Surface, onClick = doors.popups)
-        } }
+        Text("Still being worked on. Some of it doesn't fully work on every Quest.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(14.dp))
+        if (!allowed) { Spacer(Modifier.height(18.dp)); Permission(onAsk, onSettings); return@Column }
+        Row(Modifier.horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(18.dp)).background(C.Surface).padding(5.dp)) {
+            Tab.entries.forEach { x -> Pill(x, x == tab, if (x == Tab.Messages) t.chats.sumOf { it.unread } else 0, x == Tab.Calls && (u.call.phase != Phase.Idle || l.stage != Stage.Off)) { onTab(x) } }
+        }
+        Spacer(Modifier.height(16.dp))
         AnimatedContent(tab, Modifier.weight(1f).fillMaxWidth(), label = "tab",
             transitionSpec = { val d = if (targetState.ordinal > initialState.ordinal) 1 else -1; (fadeIn(tween(180)) + slideInVertically(tween(260)) { d * it / 24 }) togetherWith fadeOut(tween(90)) using SizeTransform(false) }) { x ->
             when (x) {
@@ -78,19 +70,19 @@ fun Home(u: Ui, t: Inbox, f: Feed, past: List<Past>, since: Long?, s: Settings, 
                 Tab.Settings -> SettingsScreen(u, t, f, s, popups, doors)
             }
         }
-        }
-    }
 }
 
 @Composable
-private fun Rail(x: Tab, on: Boolean, unread: Int, live: Boolean, onClick: () -> Unit) {
+fun Beta() = Text("BETA", style = ty.bodySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(600)), color = C.Bg, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.Line).padding(horizontal = 9.dp, vertical = 2.dp))
+
+@Composable
+private fun Pill(x: Tab, on: Boolean, unread: Int, live: Boolean, onClick: () -> Unit) {
     val i = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (on) C.Raised else C.Bg, tween(180), label = "rail"); val fg by animateColorAsState(if (on) C.Text else C.Muted, tween(180), label = "rail")
-    Row(Modifier.fillMaxWidth().touch(i).clip(RoundedCornerShape(16.dp)).background(hovered(bg, i)).selectable(on, i, ripple(), role = Role.Tab, onClick = onClick).heightIn(min = 58.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(x.icon, null, Modifier.size(24.dp), tint = if (on) C.Line else C.Muted); Spacer(Modifier.width(12.dp))
-        Text(x.name, style = ty.bodyLarge, color = fg, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
-        AnimatedVisibility(unread > 0, enter = scaleIn(spring()) + fadeIn(), exit = scaleOut() + fadeOut()) { Count(unread) }
-        if (live) Box(Modifier.size(11.dp).clip(CircleShape).background(C.Answer))
+    val bg by animateColorAsState(if (on) C.Raised else C.Surface, tween(180), label = "pill")
+    Row(Modifier.clip(RoundedCornerShape(14.dp)).background(hovered(bg, i)).selectable(on, i, ripple(), role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(x.icon, null, Modifier.size(20.dp), tint = if (on) C.Line else C.Muted); Spacer(Modifier.width(9.dp)); Text(x.name, style = ty.titleMedium, color = if (on) C.Text else C.Muted, maxLines = 1)
+        if (unread > 0) { Spacer(Modifier.width(8.dp)); Count(unread) }
+        if (live) { Spacer(Modifier.width(8.dp)); Box(Modifier.size(10.dp).clip(CircleShape).background(C.Answer)) }
     }
 }
 

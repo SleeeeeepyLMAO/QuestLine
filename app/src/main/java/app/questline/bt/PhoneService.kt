@@ -14,6 +14,7 @@ import app.questline.PopActivity
 import app.questline.R
 import app.questline.proto.CallState
 import app.questline.proto.Phase
+import kotlinx.coroutines.launch
 
 /** Keeps the phone connected while a game is open. */
 class PhoneService : Service() {
@@ -88,7 +89,11 @@ object Alerts {
         manager(c).notify(tag, id, n)
         if (buzz) Buzz.once(c)
         val title = n.extras.getCharSequence(Notification.EXTRA_TITLE).toString(); val text = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
-        if (set.backup && !Screen.visible) main.post { runCatching { android.widget.Toast.makeText(c, "$title\n${text.take(120)}", android.widget.Toast.LENGTH_LONG).show() } }
+        val meta = app.questline.social.Pop
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            if (Screen.visible || meta.viaMeta(c, title, text, if (id == 2) "Answer" else "Open", if (id == 2) horizon.platform.notifications.enums.ActionIcon.Call else horizon.platform.notifications.enums.ActionIcon.Chat, if (id == 2) "questline://phone/answer" else "questline://phone/${tab}${chat?.let { "?chat=" + android.net.Uri.encode(it) } ?: ""}", "p$tag$id")) return@launch
+        if (set.backup) main.post { runCatching { android.widget.Toast.makeText(c, "$title\n${text.take(120)}", android.widget.Toast.LENGTH_LONG).show() } }
+        }
         if (set.window && canWindow(c) && !Screen.visible) main.post { runCatching { c.startActivity(PopActivity.intent(c, title, text, tab, chat, id == 2)) }.onFailure { Phone.log("Pop-up window: ${it.message}") } }
     }
 

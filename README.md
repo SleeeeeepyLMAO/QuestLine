@@ -2,33 +2,37 @@
 
 # QuestLine
 
-Your iPhone's texts, calls and notifications inside a Meta Quest 3 or 3S. Works over Bluetooth, with nothing to install on the iPhone.
+Free calls, chats and screen sharing between Meta Quest 3 and 3S headsets, while you play.
 
-![Messages screen](docs/messages.webp)
+![A call with a shared game](docs/call.webp)
 
-- **Texts:** read and reply, start new ones, group chats, your own quick replies, contact names and photos
-- **Calls:** rings in the headset too, answer, decline, hold, keypad, recent calls
-- **Contacts:** scroll A to Z, then text, call or FaceTime
-- **Notifications:** every other iPhone app, with clearing and per-app mute
-- **FaceTime from VR:** open a friend's FaceTime link inside QuestLine. They hear your headset mic and see a card with your letter, then your game when you share your screen
-- **Web link calls:** the same thing for friends without an iPhone, in their browser
-- **Private:** texts, contacts and history stay on the headset. The internet is only used for headset calls
-
-## Beta
-
-Regular phone calls ring in the headset, but their sound stays on the iPhone. On a Quest 3, the iPhone's voice link drops right after it opens. The likely reason is that the only kind an app can ask for uses an older format that newer iPhones refuse.
-
-FaceTime uses Apple's own web page. Apple doesn't offer screen sharing there, so QuestLine sends the game as the camera picture. It isn't an official integration and Apple could change the page at any time.
-
-Web link calls connect people directly, with the free [PeerJS](https://peerjs.com) server making the introduction. For heavy use, run your own.
-
-iPhones share only recent texts over Bluetooth, so older ones aren't there on day one. QuestLine keeps every text it gets after that. Group chats need Show Notifications, because that's the only place the iPhone names the group. Before the first reply in a group, you check its member list.
-
-Some Horizon OS versions keep pop-ups from sideloaded apps in the notification tray. QuestLine's settings have two fallbacks, and Meta's own phone notifications work alongside it.
+- **Calls:** ring a friend or a whole group, with up to 8 people talking at once. Everyone is a circle with their letter and a ring that moves with their voice
+- **Screen sharing:** show your game with its sound, in Smooth (720p), Balanced (900p) or Sharp (1080p)
+- **Chats:** text one friend or a group of up to 50
+- **Friends:** add people by username. Only people you accept can text or call you
+- **Accounts:** a username and password, with a recovery code. Google and Microsoft sign-in show up when the server has them switched on
+- **iPhone Connection (beta):** texts, notifications and FaceTime from a paired iPhone, over Bluetooth
 
 ## Install
 
-Turn on Developer Mode on the headset, download `QuestLine.apk` from the [`docs`](docs) folder, and install it. Then pair your iPhone from inside the app. On the iPhone, go to Settings > Bluetooth, tap the (i) next to your Quest, and turn on **Show Notifications** and **Sync Contacts**.
+Turn on Developer Mode on the headset, then get `QuestLine.apk` from the [download page](https://sleeeeeepylmao.github.io/QuestLine/docs/).
+
+## Good to know
+
+- Calls go straight between headsets and are encrypted. Messages are stored on the server so everyone in a chat gets them, and they aren't end-to-end encrypted. [What QuestLine keeps](https://sleeeeeepylmao.github.io/QuestLine/docs/privacy.html)
+- In a call, everyone sends their screen to everyone watching. The more people watching, the smaller the picture gets.
+- Pop-ups over games use Meta's Horizon Platform SDK, which needs a Meta app ID. Without one, QuestLine falls back to normal Android notifications, and Quest often keeps those in the tray.
+- In the iPhone part, regular phone calls ring in the headset but their sound stays on the iPhone.
+
+## Run your own server
+
+The server is a [Supabase](https://supabase.com) project. Everything it needs is in [`backend`](backend).
+
+1. `supabase link`, then `supabase db push`
+2. `supabase functions deploy account --no-verify-jwt`
+3. Put the project's address and its public (anon) key in `docs/server.json`. The app reads that file when it starts.
+
+`backend/test.mjs` checks accounts, friends, groups, calls and limits against a local copy started with `supabase start`.
 
 ## Build
 

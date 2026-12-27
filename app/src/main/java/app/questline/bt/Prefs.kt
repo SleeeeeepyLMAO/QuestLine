@@ -18,6 +18,8 @@ import kotlinx.serialization.json.Json
     val appPopups: Boolean = true,
     val hideWords: Boolean = false,
     val quiet: Boolean = false,
+    /** Which [app.questline.talk.Quality] to share the screen with. */
+    val quality: Int = 1, val tint: Int = 0,
     /** Accepting a call moves it to FaceTime in the headset, where the mic and speakers work. */
     val inVr: Boolean = true,
     /** Sharper picture while sharing, at the cost of smoothness. */

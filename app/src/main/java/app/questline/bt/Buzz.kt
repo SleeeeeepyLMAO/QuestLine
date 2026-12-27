@@ -19,7 +19,7 @@ object Buzz {
 
     private fun shake(c: Context, e: VibrationEffect, usage: Int, keep: Boolean) {
         if (!Prefs.now.value.buzz || Prefs.now.value.quiet) return
-        runCatching { motors(c).forEach { m -> m.vibrate(CombinedVibration.createParallel(e), VibrationAttributes.createForUsage(usage)); if (keep) on += m } }.onFailure { Phone.log("Vibration: ${it.message}") }
+        runCatching { motors(c).forEach { m -> m.vibrate(CombinedVibration.createParallel(e), VibrationAttributes.Builder().setUsage(usage).build()); if (keep) on += m } }.onFailure { Phone.log("Vibration: ${it.message}") }
     }
 
     @Synchronized fun once(c: Context) = shake(c, VibrationEffect.createOneShot(220, VibrationEffect.DEFAULT_AMPLITUDE), VibrationAttributes.USAGE_NOTIFICATION, false)

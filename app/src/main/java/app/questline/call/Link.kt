@@ -181,6 +181,7 @@ object Link {
         val p = factory!!.createPeerConnection(PeerConnection.RTCConfiguration(if (ui.value.local) emptyList() else servers()).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY; if (ui.value.local) enableCpuOveruseDetection = false }, Watch(from)) ?: throw IllegalStateException("no connection")
         peer = p
         p.setRemoteDescription(Done("their side") {
+            if (peer !== p) return@Done
             // The offer already has a place for voice and one for the screen, so sharing can start later without a new handshake.
             p.transceivers.forEach { t ->
                 if (t.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO) { t.direction = RtpTransceiver.RtpTransceiverDirection.SEND_RECV; t.sender.setTrack(voice, false) }
@@ -188,7 +189,7 @@ object Link {
             }
             ready = true; early.forEach { p.addIceCandidate(it) }; early.clear()
             p.createAnswer(object : Done("our side", {}) {
-                override fun onCreateSuccess(s: SessionDescription) { work.post { p.setLocalDescription(Done("our side") { tune(); broker?.send("ANSWER", from, line, JSONObject().put("sdp", JSONObject().put("type", "answer").put("sdp", s.description))) }, s) } }
+                override fun onCreateSuccess(s: SessionDescription) { work.post { if (peer === p) p.setLocalDescription(Done("our side") { tune(); broker?.send("ANSWER", from, line, JSONObject().put("sdp", JSONObject().put("type", "answer").put("sdp", s.description))) }, s) } }
             }, MediaConstraints())
         }, SessionDescription(SessionDescription.Type.OFFER, sdp))
     }
