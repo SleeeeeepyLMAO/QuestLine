@@ -22,6 +22,12 @@ import kotlinx.serialization.json.Json
     val quality: Int = 1, val tint: Int = 0,
     /** Friends can see which game you have open. */
     val showGame: Boolean = true,
+    /** The small window comes back by itself whenever a game opens. */
+    val miniOn: Boolean = false,
+    /** Drawn straight over everything instead of as a window. Only when the headset really shows it. */
+    val overlay: Boolean = false,
+    /** Unlocked by pressing the version seven times. */
+    val dev: Boolean = false,
     /** Tells you when a friend starts a game. */
     val gamePopups: Boolean = false,
     /** Accepting a call moves it to FaceTime in the headset, where the mic and speakers work. */

@@ -85,6 +85,8 @@ object Pop {
     fun added(c: Context, by: Person, name: String, chat: String) = show(c, "q_people", "chat:$chat", R.drawable.ic_text, name, "${by.name} added you to this group", "Open", ActionIcon.Friends, "questline://chat/$chat", by)
     fun playing(c: Context, p: Person) { if (Prefs.now.value.gamePopups) show(c, "q_people", "game:" + p.id, R.drawable.ic_bell, p.name, "is playing ${p.game?.name}", "Join", ActionIcon.Friends, "questline://join/${p.id}", p, buzz = false) }
     fun test(c: Context) = show(c, "q_chat", "test", R.drawable.ic_bell, "QuestLine", "This is what a pop-up looks like.", "Open", ActionIcon.Check, "questline://settings/test", null)
+    /** A pop-up is the one thing that surely shows in a game, so it can carry a button for the call too. */
+    fun controls(c: Context) { val r = app.questline.talk.Room.ui.value; show(c, "q_chat", "controls", R.drawable.ic_call, if (r.on) "In a call with ${r.title}" else "Button test", if (r.on) (if (r.muted) "You're muted." else "They can hear you.") else "Press the button and see if your game keeps going.", if (r.on) (if (r.muted) "Unmute" else "Mute") else "Press", ActionIcon.Check, "questline://do/mute", null) }
     fun clear(c: Context, chat: String) = manager(c).cancel("chat:$chat", 20)
 
     private fun face(p: Person): Bitmap = app.questline.net.Pics.ready(p.photo) ?: Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888).also { b ->

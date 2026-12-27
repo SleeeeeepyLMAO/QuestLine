@@ -126,13 +126,13 @@ object Link {
             // Media, so it follows the headset's normal volume and mixes with the game.
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setUseHardwareAcousticEchoCanceler(false).setUseHardwareNoiseSuppressor(false)
-            .setAudioRecordDataCallback { _, channels, rate, buffer: ByteBuffer -> runCatching {
+            .createAudioDeviceModule()
+        app.questline.talk.Tap.set(device!!) { channels, rate, buffer ->
                 // In FaceTime the page uses the mic itself, so only the game goes this way.
                 if (ui.value.local && !ui.value.sharing) talk = Card.loudness(buffer.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer())
                 if (ui.value.local) { val z = buffer.duplicate(); z.clear(); while (z.hasRemaining()) z.put(0) }
                 if (ui.value.sharing && ui.value.gameSound && !ui.value.muted) sound?.mix(rate, channels, buffer)
-            } }
-            .createAudioDeviceModule()
+        }
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(device)
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
         val f = factory!!
@@ -296,7 +296,7 @@ object Link {
         clearShare(); card?.stop(); card = null; dropScreen(); dropPeer(); guest = ""
         broker?.close(); broker = null
         runCatching { voice?.dispose() }; voice = null; runCatching { voiceSource?.dispose() }; voiceSource = null
-        runCatching { factory?.dispose() }; factory = null; runCatching { device?.release() }; device = null; runCatching { egl.release() }
+        runCatching { factory?.dispose() }; factory = null; app.questline.talk.Tap.remove(device); runCatching { device?.release() }; device = null; runCatching { egl.release() }
         context.getSystemService(AudioManager::class.java).mode = modeBefore
         ui.value = LinkState(problem = why, gameSound = sharedSound); log("Call ended"); LinkService.stop(context)
     }

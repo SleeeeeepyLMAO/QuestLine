@@ -59,6 +59,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode">
             <layout android:defaultWidth="420dp" android:defaultHeight="600dp" android:minWidth="360dp" android:minHeight="500dp" />
         </activity>
+        <activity android:name=".DoActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="false" android:taskAffinity="app.questline.do" android:theme="@style/Theme.Nothing" />
         <activity android:name=".PopActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="app.questline.pop" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode">
             <layout android:defaultWidth="560dp" android:defaultHeight="260dp" android:minWidth="420dp" android:minHeight="220dp" />

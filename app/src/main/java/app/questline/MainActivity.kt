@@ -48,10 +48,11 @@ class MainActivity : ComponentActivity() {
         runCatching { Bypass.open() }.onFailure { Phone.log("System access: ${it.message}") }
         Prefs.load(this); Texts.load(this); Recents.load(this); Server.load(this); Room.load(this); app.questline.net.Pics.load(this); app.questline.social.Games.load(this)
         if (testing) intent.getStringExtra("server")?.let { Server.pin(Backend(it, intent.getStringExtra("key").orEmpty(), intent.getStringExtra("meta").orEmpty())) }
-        Social.load(this); check()
+        Social.load(this); app.questline.social.Keep.load(this); app.questline.dev.Bots.load(this); check()
         val demo = if (testing) intent.getStringExtra("demo") else null
         if (testing) intent.getStringExtra("place")?.let { n -> place = Place.valueOf(n) }
         if (testing && intent.hasExtra("mini")) lifecycleScope.launch { kotlinx.coroutines.delay(6000); MiniActivity.open(this@MainActivity) }
+        if (testing) intent.getStringExtra("bot")?.let { k -> lifecycleScope.launch { while (Social.me == null) kotlinx.coroutines.delay(500); kotlinx.coroutines.delay(4000); if (k.startsWith("lend:")) app.questline.dev.Bots.lend(k.split(":")[1], k.split(":")[2]) else if (k == "auto") app.questline.dev.Bots.auto() else if (k == "group") app.questline.dev.Bots.groupCall() else app.questline.dev.Bots.later(app.questline.dev.Bots.Later.valueOf(k)) } }
         demo?.let { tab = Demo.tab(it); place = Place.Phone; phoneOnly = true }
         if (testing) intent.getStringExtra("as")?.let { n -> lifecycleScope.launch { if (Api.session.value == null) runCatching { Api.enter("signin") { put("username", kotlinx.serialization.json.JsonPrimitive(n)); put("password", kotlinx.serialization.json.JsonPrimitive("correct horse 9")) } }; Social.begin() } }
         if (testing) intent.getStringExtra("room")?.let { k -> lifecycleScope.launch { while (Social.world.value.chats.isEmpty()) kotlinx.coroutines.delay(300)
@@ -66,7 +67,7 @@ class MainActivity : ComponentActivity() {
                 val p by Phone.ui.collectAsStateWithLifecycle(); val s by Prefs.now.collectAsStateWithLifecycle(); val l by Link.ui.collectAsStateWithLifecycle()
                 LaunchedEffect(p.call.phase) { if (p.call.phase == app.questline.proto.Phase.Incoming) { place = Place.Phone; if (Api.session.value == null) phoneOnly = true } }
                 val doors = remember { Doors(window = ::allowWindow, share = ::share, popups = ::allowPopups) }
-                Shell(place, { place = it }, chat, { chat = it }, s, popups, ::allowPopups, ::allowWindow, ::share, { MiniActivity.open(this) }, p.connected != null, phoneOnly, { phoneOnly = it }) {
+                Shell(place, { place = it }, chat, { chat = it }, s, popups, ::allowPopups, ::allowWindow, ::share, { app.questline.social.Keep.open(this) }, p.connected != null, phoneOnly, { phoneOnly = it }) {
                     val t by Texts.ui.collectAsStateWithLifecycle(); val f by Notices.ui.collectAsStateWithLifecycle(); val r by Recents.list.collectAsStateWithLifecycle(); val at by Recents.since.collectAsStateWithLifecycle()
                     if (demo != null) LaunchedEffect(Unit) { Texts.ui.value = Demo.texts(demo, Texts.ui.value) }
                     if (demo != null) PhoneHome(demo != "ask", {}, {}, Demo.phone(demo, p), t, Demo.feed(demo), Demo.past(), remember { System.currentTimeMillis() - 83_000 }, s, if (demo.startsWith("link")) Demo.link(demo) else l, true, doors, tab) { tab = it }
@@ -93,9 +94,10 @@ class MainActivity : ComponentActivity() {
         if (u?.scheme == "questline") when (u.host) {
             "auth" -> { val code = u.getQueryParameter("code"); if (code != null) lifecycleScope.launch { Social.attempt(false) { Api.finish(code); Social.begin() }?.let { Social.problem.value = it } } else Social.problem.value = "Signing in was cancelled." }
             // Only ever answers the call that is ringing right now, whatever the link says.
-            "call" -> Social.ringing.value?.takeIf { it.id == u.lastPathSegment }?.let { c -> withMic { Room.join(c); if (app.questline.social.Games.now.value != null) { MiniActivity.open(this); moveTaskToBack(true) } } }
+            "call" -> Social.ringing.value?.takeIf { it.id == u.lastPathSegment }?.let { c -> withMic { Room.join(c); if (app.questline.social.Games.now.value != null) { app.questline.social.Keep.open(this); moveTaskToBack(true) } } }
             "chat" -> { place = Place.Chats; chat = u.lastPathSegment }
             "join" -> Social.world.value.friends.firstOrNull { it.id == u.lastPathSegment }?.game?.let { app.questline.social.Games.join(this, it) }
+            "do" -> { if (u.lastPathSegment == "mute" && Room.ui.value.on) Room.mute(); moveTaskToBack(true) }
             "friends" -> place = Place.Friends
             "settings" -> place = Place.You
             "phone" -> { place = Place.Phone; if (u.lastPathSegment == "answer") { tab = Tab.Calls; if (Phone.ui.value.call.phase == app.questline.proto.Phase.Incoming) accept() } else { u.getQueryParameter("chat")?.let { Texts.open(it) }; Tab.entries.firstOrNull { it.name == u.lastPathSegment }?.let { tab = it } } }

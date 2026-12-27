@@ -10,7 +10,10 @@ import okhttp3.*
  * One open connection that the server uses to tell this headset about messages and calls right away.
  * It reconnects by itself and rejoins everything it was listening to.
  */
-object Line {
+object Line : Wire("Line", { Api.token() })
+
+/** One live connection to the server for one signed-in person. */
+open class Wire(private val name: String, private val fresh: suspend () -> String) {
     val up = MutableStateFlow(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private var socket: WebSocket? = null
@@ -36,7 +39,7 @@ object Line {
 
     private suspend fun enter(topic: String) {
         val t = topics[topic] ?: return
-        val pass = runCatching { Api.token() }.getOrElse { return }
+        val pass = runCatching { fresh() }.getOrElse { return }
         t.joinRef = (++ref).toString(); t.open = false
         write(topic, "phx_join", buildJsonObject {
             putJsonObject("config") { putJsonObject("broadcast") { put("ack", false); put("self", false) }; putJsonObject("presence") { put("key", "") }; putJsonArray("postgres_changes") {}; put("private", true) }
@@ -49,7 +52,7 @@ object Line {
         val url = at.url.replaceFirst("http", "ws") + "/realtime/v1/websocket?apikey=${at.key}&vsn=1.0.0"
         val mine = Server.http.newBuilder().readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS).build().newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(w: WebSocket, r: Response) { scope.launch { if (w !== socket) return@launch; up.value = true; silent = 0; topics.keys.toList().forEach { enter(it) }; pulse() } }
-            override fun onMessage(w: WebSocket, text: String) { scope.launch { if (w === socket) runCatching { read(text) }.onFailure { Phone.log("Line: ${it.message}") } } }
+            override fun onMessage(w: WebSocket, text: String) { scope.launch { if (w === socket) runCatching { read(text) }.onFailure { Phone.log("$name: ${it.message}") } } }
             override fun onFailure(w: WebSocket, t: Throwable, r: Response?) { scope.launch { lost(w, t.message ?: t.javaClass.simpleName) } }
             override fun onClosed(w: WebSocket, code: Int, why: String) { scope.launch { lost(w, "closed $code") } }
             override fun onClosing(w: WebSocket, code: Int, why: String) { w.close(1000, null); scope.launch { lost(w, "closing $code") } }
@@ -68,14 +71,14 @@ object Line {
 
     private fun pulse() {
         beat?.cancel(); beat = scope.launch {
-            var pass = Api.session.value?.access
+            var pass = runCatching { fresh() }.getOrNull()
             while (isActive) {
                 delay(20_000)
                 // Two unanswered beats mean the connection is dead, even if Android hasn't noticed.
                 if (silent >= 2) { socket?.let { w -> launch { lost(w, "no answer") } }; return@launch }
                 silent++; write("phoenix", "heartbeat", JsonObject(emptyMap()))
-                val fresh = runCatching { Api.token() }.getOrNull()
-                if (fresh != null && fresh != pass) { pass = fresh; topics.keys.toList().forEach { write(it, "access_token", buildJsonObject { put("access_token", fresh) }) } }
+                val next = runCatching { fresh() }.getOrNull()
+                if (next != null && next != pass) { pass = next; topics.keys.toList().forEach { write(it, "access_token", buildJsonObject { put("access_token", next) }) } }
             }
         }
     }
@@ -94,7 +97,7 @@ object Line {
     }
 
     private fun retry(topic: String, t: Topic, why: String) {
-        if (t.failed++ == 0) Phone.log("Line ${topic.substringBefore(':')}: ${why.take(160)}")
+        if (t.failed++ == 0) Phone.log("$name ${topic.substringBefore(':')}: ${why.take(160)}")
         if (t.failed < 8) scope.launch { delay(1500L * t.failed); if (topics[topic] === t && up.value && !t.open) enter(topic) }
     }
 }

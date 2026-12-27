@@ -21,7 +21,7 @@
 <h1>Call your friends without leaving the game</h1>
 <p class="lead">Free calls, chats and screen sharing between Meta Quest headsets.</p>
 <a class="get" id="get" href="https://sleeeeeepylmao.github.io/QuestLine/docs/QuestLine.apk" download="QuestLine.apk">Download for Quest</a>
-<p class="small" id="info" role="status">For Quest 3 and 3S. Needs Developer Mode.</p>
+<p class="small" id="info" role="status">Tested on Quest 3, made for 3S too. Needs Developer Mode.</p>
 <p id="soon" hidden>Accounts, calls and chats open soon. The server isn't switched on yet.</p>
 <p class="small" style="margin-top:0">Nothing happening? <a href="https://github.com/SleeeeeepyLMAO/QuestLine/raw/main/docs/QuestLine.apk">Download it from GitHub</a></p>
 </div><div class="crowd" aria-hidden="true"><span class="p" style="left:44%;top:45%;width:44%;--c:#6f96ff;--k:#071642;--d:0s;font-size:clamp(54px,6.0vw,102px)"><i></i><b>M</b></span><span class="p" style="left:82%;top:24%;width:28%;--c:#63e6b1;--k:#04331f;--d:-4.4s;font-size:clamp(32px,3.6vw,60px)"><i></i><b>S</b></span><span class="p" style="left:80%;top:72%;width:33%;--c:#ff7f9c;--k:#4a0719;--d:-2.2s;font-size:clamp(38px,4.2vw,72px)"><i></i><b>J</b></span><span class="p" style="left:14%;top:80%;width:24%;--c:#b59aff;--k:#24114f;--d:-5.6s;font-size:clamp(28px,3.1vw,53px)"><i></i><b>K</b></span></div></div>
@@ -32,7 +32,7 @@
 <h2>Everything between "you on?" and "one more round"</h2>
 <div class="duo">
 <div class="tile a"><div><h3>See what everyone's playing</h3><p>Friends show up with the game they're in. Press Join and the same game opens on your headset.</p></div><img src="friends.webp" width="1600" height="940" loading="lazy" alt="The Friends page, with two friends in a game"></div>
-<div class="tile b blue"><div><h3>Stays open while you play</h3><p>A small window sits next to your game, with mute, share and leave in reach.</p></div><img src="mini.webp" width="840" height="1056" loading="lazy" alt="The small in-game window during a call"></div>
+<div class="tile b blue"><div><h3>A small window for games</h3><p>Mute, share and leave without opening the whole app. It comes back by itself when you start a game.</p></div><img src="mini.webp" width="840" height="1056" loading="lazy" alt="The small in-game window during a call"></div>
 <div class="tile b"><div><h3>Know who's talking</h3><p>Each person is a circle with a ring that follows their voice. Use a picture, a photo from your headset or your letter.</p></div><img src="group.webp" width="1600" height="940" loading="lazy" alt="A group call with a circle for each person"></div>
 <div class="tile a"><div><h3>Chats that keep up</h3><p>Text one friend, or start a group with up to 50 people and call it with one press. Up to 8 can talk at once.</p></div><img src="chats.webp" width="1600" height="940" loading="lazy" alt="The Chats page with a group open"></div>
 </div>
@@ -77,7 +77,7 @@
 fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
   const get = document.getElementById('get');
   get.href = 'https://sleeeeeepylmao.github.io/QuestLine/docs/QuestLine.apk?v=' + encodeURIComponent(v.version); get.download = 'QuestLine-' + v.version + '.apk';
-  document.getElementById('info').textContent = 'Version ' + v.version + ', ' + v.size + '. For Quest 3 and 3S. Needs Developer Mode.';
+  document.getElementById('info').textContent = 'Version ' + v.version + ', ' + v.size + '. Tested on Quest 3, made for 3S too. Needs Developer Mode.';
   document.getElementById('ver').textContent = 'QuestLine ' + v.version;
 }).catch(() => {});
 fetch('server.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(s => { document.getElementById('soon').hidden = !!s.url; }).catch(() => {});

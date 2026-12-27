@@ -79,8 +79,8 @@ private fun Seat(p: Person, size: Dp, modifier: Modifier, loud: () -> Float, mut
 }
 
 @Composable
-internal fun Shared(t: VideoTrack) {
-    AndroidView({ c -> SurfaceViewRenderer(c).apply { init(Room.egl?.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true); runCatching { t.addSink(this) } } }, Modifier.fillMaxSize(), onRelease = { v -> runCatching { t.removeSink(v) }; v.release() })
+internal fun Shared(t: VideoTrack, egl: org.webrtc.EglBase? = Room.egl) {
+    AndroidView({ c -> SurfaceViewRenderer(c).apply { init(egl?.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true); runCatching { t.addSink(this) } } }, Modifier.fillMaxSize(), onRelease = { v -> runCatching { t.removeSink(v) }; v.release() })
 }
 
 /** Someone is calling. Covers everything, because it only lasts a few seconds. */

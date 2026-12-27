@@ -22,7 +22,7 @@ import java.security.SecureRandom
 class Refused(val code: String) : Exception(code)
 
 @Serializable data class Session(val access: String, val refresh: String, val until: Long)
-@Serializable private data class Tokens(val access_token: String = "", val refresh_token: String = "", val expires_in: Long = 3600, val recovery: String? = null)
+@Serializable internal data class Tokens(val access_token: String = "", val refresh_token: String = "", val expires_in: Long = 3600, val recovery: String? = null)
 
 object Api {
     val session = MutableStateFlow<Session?>(null)
@@ -38,7 +38,7 @@ object Api {
         session.value = s; return s
     }
 
-    private suspend fun post(path: String, body: JsonElement?, bearer: String, method: String = "POST"): String = withContext(Dispatchers.IO) {
+    internal suspend fun post(path: String, body: JsonElement?, bearer: String, method: String = "POST"): String = withContext(Dispatchers.IO) {
         if (!at.ready) throw Refused("no_server")
         val r = Request.Builder().url(at.url + path).header("apikey", at.key).header("Authorization", "Bearer $bearer").method(method, if (method == "GET") null else (body?.toString() ?: "{}").toRequestBody(type)).build()
         Server.http.newCall(r).execute().use { a ->

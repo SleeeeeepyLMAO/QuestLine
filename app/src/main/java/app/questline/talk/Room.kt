@@ -112,10 +112,11 @@ object Room {
             // Media, so it follows the headset's normal volume and mixes with the game.
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setUseHardwareAcousticEchoCanceler(false).setUseHardwareNoiseSuppressor(false)
-            .setAudioRecordDataCallback { _, channels, rate, buffer: ByteBuffer -> runCatching {
-                if (ui.value.muted) { val z = buffer.duplicate(); z.clear(); while (z.hasRemaining()) z.put(0) } else hear(me, buffer)
-                if (ui.value.sharing && ui.value.gameSound) sound?.mix(rate, channels, buffer)
-            } }.createAudioDeviceModule()
+            .createAudioDeviceModule()
+        Tap.set(device!!) { channels, rate, buffer ->
+            if (ui.value.muted) { val z = buffer.duplicate(); z.clear(); while (z.hasRemaining()) z.put(0) } else hear(me, buffer)
+            if (ui.value.sharing && ui.value.gameSound) sound?.mix(rate, channels, buffer)
+        }
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(device).setVideoEncoderFactory(DefaultVideoEncoderFactory(e.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(e.eglBaseContext)).createPeerConnectionFactory()
         voiceSource = factory!!.createAudioSource(MediaConstraints()); voice = factory!!.createAudioTrack("voice", voiceSource)
         val am = context.getSystemService(AudioManager::class.java); before = am.mode; am.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -174,7 +175,8 @@ object Room {
     private fun settle(p: Peer) {
         if (p.gone) return
         p.early.forEach { p.pc.addIceCandidate(it) }; p.early.clear()
-        p.pc.transceivers.forEach { t -> when (val k = t.receiver.track()) {
+        // Asking for the list throws away every sender handed out before, so the one for the screen has to be taken from here.
+        p.pc.transceivers.forEach { t -> if (t.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) p.sender = t.sender; when (val k = t.receiver.track()) {
             is AudioTrack -> if (p.heard == null) { val s = AudioTrackSink { b, _, _, _, _, _ -> runCatching { hear(p.who.id, b) } }; k.addSink(s); p.sink = s; p.heard = k }
             is VideoTrack -> videos.update { it + (p.who.id to k) }
             else -> Unit
@@ -228,7 +230,7 @@ object Room {
             if (w != null && f != null) { ui.update { it.copy(picture = "$w × $h, $f fps") }; log("Picture: ${w}x$h, $f a second" + if (ui.value.sharing) ", headset makes ${pacer?.rate() ?: 0}, held back by ${s.members["qualityLimitationReason"]}, encoder ${s.members["encoderImplementation"]}" else ", decoder ${s.members["decoderImplementation"]}") } }
     }
 
-    fun mute() { val m = !ui.value.muted; ui.update { it.copy(muted = m) }; work.post { tell() } }
+    fun mute() { val m = !ui.value.muted; ui.update { it.copy(muted = m) }; work.post { voice?.setEnabled(Tap.works || !m); tell() } }
     fun setGameSound(on: Boolean) = ui.update { it.copy(gameSound = on) }
 
     fun share(consent: Intent) { if (ui.value.call == null) return; LinkService.share(context); begin(consent, 0) }
@@ -267,7 +269,7 @@ object Room {
         val keep = ui.value.gameSound; ui.value = RoomState(gameSound = keep); loud.value = emptyMap(); levels.clear(); why?.let { Social.problem.value = it }
         work.post {
             if (capturer != null) clear(); peers.values.toList().forEach(::drop); strays.clear(); videos.value = emptyMap()
-            runCatching { voice?.dispose() }; voice = null; runCatching { voiceSource?.dispose() }; voiceSource = null; runCatching { factory?.dispose() }; factory = null; runCatching { device?.release() }; device = null
+            runCatching { voice?.dispose() }; voice = null; runCatching { voiceSource?.dispose() }; voiceSource = null; runCatching { factory?.dispose() }; factory = null; Tap.remove(device); runCatching { device?.release() }; device = null
             val old = egl; egl = null; work.postDelayed({ runCatching { old?.release() } }, 1500)   // screens may still be letting go of it
             context.getSystemService(AudioManager::class.java).mode = before; if (!ui.value.on) LinkService.stop(context); log("Call ended")
         }

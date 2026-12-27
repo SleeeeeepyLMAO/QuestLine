@@ -20,7 +20,7 @@ class LineService : Service() {
         Prefs.load(this); Pop.channels(this)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         runCatching { startForeground(9, Notification.Builder(this, "line").setSmallIcon(R.drawable.ic_call).setContentTitle("QuestLine is on").setContentText("Friends can reach you").setContentIntent(open).setOngoing(true).build()) }.onFailure { Phone.log("Staying reachable: ${it.message}") }
-        Social.load(this); Social.begin()
+        Social.load(this); Social.begin(); Keep.load(this); app.questline.dev.Bots.load(this)
         return START_STICKY
     }
 

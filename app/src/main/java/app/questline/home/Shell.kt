@@ -27,7 +27,7 @@ import app.questline.talk.Room
 import app.questline.ui.*
 import kotlinx.coroutines.delay
 
-enum class Place(val label: String, val icon: ImageVector) { Friends("Friends", Icons.Rounded.Group), Chats("Chats", Icons.Rounded.ChatBubble), Calls("Calls", Icons.Rounded.Call), Play("Games", Icons.Rounded.SportsEsports), Phone("iPhone", Icons.Rounded.PhoneIphone), You("You", Icons.Rounded.Person) }
+enum class Place(val label: String, val icon: ImageVector) { Friends("Friends", Icons.Rounded.Group), Chats("Chats", Icons.Rounded.ChatBubble), Calls("Calls", Icons.Rounded.Call), Play("Games", Icons.Rounded.SportsEsports), Phone("iPhone", Icons.Rounded.PhoneIphone), You("You", Icons.Rounded.Person), Dev("Developer", Icons.Rounded.Code) }
 
 @Composable
 fun Shell(place: Place, onPlace: (Place) -> Unit, chat: String?, onChat: (String?) -> Unit, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: () -> Unit, onShare: () -> Unit, onMini: () -> Unit, phoneLive: Boolean, phoneOnly: Boolean, onPhoneOnly: (Boolean) -> Unit, phone: @Composable () -> Unit) {
@@ -47,7 +47,7 @@ fun Shell(place: Place, onPlace: (Place) -> Unit, chat: String?, onChat: (String
             r.on && !small -> InCall(r, w, onShare, onMini) { small = true }
             else -> Row(Modifier.fillMaxSize().glow(C.Line).imePadding()) {
                 Column(Modifier.padding(start = 16.dp, top = 18.dp, bottom = 18.dp).width(106.dp).fillMaxHeight().clip(RoundedCornerShape(30.dp)).background(C.Surface.copy(alpha = 0.82f)).padding(8.dp)) {
-                    Place.entries.filter { it != Place.Phone || !app.questline.BuildConfig.STORE }.forEach { p -> if (p == Place.You) { Spacer(Modifier.weight(1f)); Mini(onMini) }; Stop(p, p == place, when (p) { Place.Chats -> w.chats.sumOf { it.unread }; Place.Friends -> w.asks.size; else -> 0 }, p == Place.Phone && phoneLive, w) { onPlace(p) }; Spacer(Modifier.height(6.dp)) }
+                    Place.entries.filter { it != Place.Dev && (it != Place.Phone || !app.questline.BuildConfig.STORE) }.forEach { p -> if (p == Place.You) { Spacer(Modifier.weight(1f)); Mini(onMini) }; Stop(p, p == place || p == Place.You && place == Place.Dev, when (p) { Place.Chats -> w.chats.sumOf { it.unread }; Place.Friends -> w.asks.size; else -> 0 }, p == Place.Phone && phoneLive, w) { onPlace(p) }; Spacer(Modifier.height(6.dp)) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(start = 22.dp, end = 26.dp, top = 24.dp, bottom = 22.dp)) {
                     AnimatedVisibility(r.on) { Row(Modifier.padding(bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Answer).clickable(role = Role.Button) { small = false }.padding(start = 20.dp, end = 8.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Call, null, tint = C.Bg); Spacer(Modifier.width(14.dp)); val now = rememberNow(1000); Text(r.title + (r.since?.let { ", " + clock((now - it).coerceAtLeast(0) / 1000) } ?: ""), style = ty.titleMedium, color = C.Bg, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); Dot(if (r.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic, if (r.muted) "Unmute" else "Mute", 46.dp, C.Bg) { Room.mute() }; Spacer(Modifier.width(8.dp)); Dot(Icons.Rounded.CallEnd, "Leave", 46.dp, C.Bg, C.End) { Room.hangUp() } } }
@@ -58,7 +58,8 @@ fun Shell(place: Place, onPlace: (Place) -> Unit, chat: String?, onChat: (String
                         Place.Calls -> Past(w) { onChat(it); onPlace(Place.Chats) }
                         Place.Play -> Play(w)
                         Place.Phone -> phone()
-                        Place.You -> You(w, s, popups, onAllow, onWindow)
+                        Place.You -> You(w, s, popups, onAllow, onWindow) { onPlace(Place.Dev) }
+                        Place.Dev -> Developer(w, s, { onPlace(Place.You) }) { onChat(it); onPlace(Place.Chats) }
                     } }
                 }
             }

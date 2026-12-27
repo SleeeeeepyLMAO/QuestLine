@@ -44,11 +44,11 @@ fun Past(w: World, onChat: (String) -> Unit) = Column(Modifier.fillMaxSize()) {
 }
 
 @Composable
-private fun Block(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(C.Surface).padding(horizontal = 24.dp, vertical = 20.dp)) { Text(title, style = ty.headlineMedium); Spacer(Modifier.height(10.dp)); content() }
+internal fun Block(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(C.Surface).padding(horizontal = 24.dp, vertical = 20.dp)) { Text(title, style = ty.headlineMedium); Spacer(Modifier.height(10.dp)); content() }
 private fun day(s: String) = DateTimeFormatter.ofPattern("MMMM d").format(Instant.ofEpochMilli(ms(s)).atZone(ZoneId.systemDefault()))
 
 @Composable
-fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: () -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: () -> Unit, onDev: () -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     val c = LocalContext.current; val scope = rememberCoroutineScope(); val now = System.currentTimeMillis(); val me = w.me; var said by remember { mutableStateOf<String?>(null) }; var code by remember { mutableStateOf<String?>(null) }; var bye by remember { mutableStateOf(false) }; var report by remember { mutableStateOf(false) }
     fun run(ok: String, what: suspend () -> Unit) { scope.launch { said = Social.attempt { what() } ?: ok } }
     Text("You", style = ty.headlineLarge)
@@ -83,6 +83,10 @@ fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: (
         Toggle("Tell me when a friend starts a game", null, s.gamePopups, !s.quiet) { Prefs.set { copy(gamePopups = it) } }
         if (!BuildConfig.STORE) Toggle("Notice games by itself", if (Games.allowed(c)) "On. You can switch it off in Android's Usage access page." else "Needs Usage access. Without it, only games started from the Games page show.", Games.allowed(c)) { Games.askAccess(c) }
     }
+    Block("In game window") {
+        Toggle("Open it when a game starts", "The small window with your friends and your call. Close it once and it stays away until the next game.", s.miniOn) { Prefs.set { copy(miniOn = it) } }
+        if (!BuildConfig.STORE) Toggle("Draw it over everything", if (Keep.canOverlay(c)) "Instead of a normal window, which Quest may put away. New, so test it first." else "Needs Android's permission to show over other apps.", s.overlay && Keep.canOverlay(c)) { if (it && !Keep.canOverlay(c)) onWindow() else { Prefs.set { copy(overlay = it) }; if (!it) Over.hide() } }
+    }
     Block("Screen sharing") {
         Quality.entries.forEachIndexed { i, q -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).selectable(i == s.quality, role = Role.RadioButton) { Prefs.set { copy(quality = i) } }.heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(i == s.quality, null, colors = RadioButtonDefaults.colors(selectedColor = C.Line, unselectedColor = C.Muted)); Spacer(Modifier.width(14.dp)); Column { Text(q.label, style = ty.titleMedium); Text(when (q) { Quality.Smooth -> "720p, up to 72 pictures a second. Best for fast games."; Quality.Balanced -> "900p, about 36 a second."; Quality.Sharp -> "1080p, about 36 a second. Needs strong Wi-Fi." }, style = ty.bodyMedium, color = C.Muted) } } }
     }
@@ -100,6 +104,9 @@ fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: (
             if (!bye) Soft("Delete account", icon = Icons.Rounded.Delete) { bye = true } else { Big("Delete everything for good", C.End) { run("Account deleted.") { Api.deleteAccount() } }; Soft("Keep it") { bye = false } } }
         if (report) { val up by Line.up.collectAsState(); val meta by Pop.meta.collectAsState(); val phone by Phone.ui.collectAsState(); val lines = phone.log
             Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Bg).padding(18.dp)) { Text("Server: ${if (up) "connected" else "not connected"}\nMeta pop-ups: $meta\nAndroid pop-ups: ${Alerts.state(c)}\nVibration motors: ${Buzz.count(c)}\nGames found: ${Games.mine.value.size}, open: ${Games.now.value?.name ?: "none"}, usage access: ${Games.allowed(c)}\nHorizon OS / Android: ${android.os.Build.DISPLAY}, ${android.os.Build.VERSION.SDK_INT}\n\n" + lines.takeLast(16).joinToString("\n"), style = ty.bodySmall) } }
-        Spacer(Modifier.height(14.dp)); Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { Page("Help", "support"); Page("Rules", "terms"); Page("Privacy", "privacy") }; Spacer(Modifier.height(6.dp)); Text("QuestLine ${BuildConfig.VERSION_NAME}. Calls go straight between headsets. Messages are stored on QuestLine's server so they reach every group member.", style = ty.bodyMedium, color = C.Muted)
+        Spacer(Modifier.height(14.dp)); Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { Page("Help", "support"); Page("Rules", "terms"); Page("Privacy", "privacy") }; Spacer(Modifier.height(6.dp)); Text("Calls go straight between headsets. Messages are stored on QuestLine's server so they reach every group member.", style = ty.bodyMedium, color = C.Muted)
+        var taps by remember { mutableIntStateOf(0) }; Spacer(Modifier.height(10.dp)); Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("QuestLine ${BuildConfig.VERSION_NAME}" + if (taps in 3..6) ", ${7 - taps} more" else "", style = ty.titleMedium, color = C.Muted, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { if (s.dev) onDev() else if (++taps >= 7) { taps = 0; Prefs.set { copy(dev = true) }; onDev() } }.padding(vertical = 10.dp, horizontal = 4.dp))
+            if (s.dev) { Spacer(Modifier.width(18.dp)); Soft("Developer", icon = Icons.Rounded.Code) { onDev() } } }
     }
 }

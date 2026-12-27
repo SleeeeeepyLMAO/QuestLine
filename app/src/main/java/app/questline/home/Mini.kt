@@ -28,12 +28,12 @@ import kotlinx.coroutines.launch
 
 /** The whole app in a window small enough to leave open next to a game. */
 @Composable
-fun Mini(onShare: () -> Unit, onFull: (String?) -> Unit) = Surface(Modifier.fillMaxSize(), color = C.Bg, contentColor = C.Text) {
+fun Mini(onShare: () -> Unit, onClose: (() -> Unit)? = null, onFull: (String?) -> Unit) = Surface(Modifier.fillMaxSize(), color = C.Bg, contentColor = C.Text) {
     val w by Social.world.collectAsState(); val r by Room.ui.collectAsState(); val ring by Social.ringing.collectAsState()
     LaunchedEffect(w.me?.color) { w.me?.let { C.Line = hue(it.color) } }
     Column(Modifier.fillMaxSize().glow(C.Line).padding(18.dp)) {
         val call = ring
-        when { call != null -> Ringing(call); r.on -> Talking(r, w, onShare, onFull); else -> Online(w, onFull) }
+        when { call != null -> Ringing(call); r.on -> Talking(r, w, onShare, onClose, onFull); else -> Online(w, onClose, onFull) }
     }
 }
 
@@ -44,9 +44,9 @@ private fun ColumnScope.Ringing(c: CallCard) {
 }
 
 @Composable
-private fun ColumnScope.Talking(r: RoomState, w: World, onShare: () -> Unit, onFull: (String?) -> Unit) {
+private fun ColumnScope.Talking(r: RoomState, w: World, onShare: () -> Unit, onClose: (() -> Unit)?, onFull: (String?) -> Unit) {
     val loud by Room.loud.collectAsState(); val videos by Room.videos.collectAsState(); val now = rememberNow(1000); val me = w.me?.person; val star = r.guests.firstOrNull { it.sharing && videos[it.who.id] != null }
-    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(r.title.ifEmpty { "Call" }, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(r.since?.let { clock((now - it).coerceAtLeast(0) / 1000) } ?: if (r.guests.isEmpty()) "Ringing" else "Connecting", style = ty.bodyMedium, color = if (r.since == null) C.Line else C.Muted) }; Dot(Icons.Rounded.OpenInFull, "Open the full app", 44.dp) { onFull(null) } }
+    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(r.title.ifEmpty { "Call" }, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(r.since?.let { clock((now - it).coerceAtLeast(0) / 1000) } ?: if (r.guests.isEmpty()) "Ringing" else "Connecting", style = ty.bodyMedium, color = if (r.since == null) C.Line else C.Muted) }; Dot(Icons.Rounded.OpenInFull, "Open the full app", 44.dp) { onFull(null) }; onClose?.let { Spacer(Modifier.width(8.dp)); Dot(Icons.Rounded.Close, "Close", 44.dp, onClick = it) } }
     Spacer(Modifier.height(12.dp))
     if (star != null) { Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(18.dp)).background(Color.Black)) { videos[star.who.id]?.let { t -> key(star.who.id, t) { Shared(t) } } }; Spacer(Modifier.height(12.dp)) }
     FlowRow(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp, if (star == null) Alignment.CenterVertically else Alignment.Top)) {
@@ -62,9 +62,9 @@ private fun ColumnScope.Talking(r: RoomState, w: World, onShare: () -> Unit, onF
 }
 
 @Composable
-private fun ColumnScope.Online(w: World, onFull: (String?) -> Unit) {
+private fun ColumnScope.Online(w: World, onClose: (() -> Unit)?, onFull: (String?) -> Unit) {
     val now = rememberNow(); val c = androidx.compose.ui.platform.LocalContext.current; val scope = rememberCoroutineScope(); val list = w.friends.sortedWith(compareByDescending<Person> { it.online(now) }.thenByDescending { it.game != null }.thenBy { it.name.lowercase() }); val news = w.chats.filter { it.unread > 0 }
-    Row(verticalAlignment = Alignment.CenterVertically) { Text("Friends", style = ty.headlineMedium, modifier = Modifier.weight(1f)); Dot(Icons.Rounded.OpenInFull, "Open the full app", 44.dp) { onFull(null) } }; Spacer(Modifier.height(12.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) { Text("Friends", style = ty.headlineMedium, modifier = Modifier.weight(1f)); Dot(Icons.Rounded.OpenInFull, "Open the full app", 44.dp) { onFull(null) }; onClose?.let { Spacer(Modifier.width(8.dp)); Dot(Icons.Rounded.Close, "Close", 44.dp, onClick = it) } }; Spacer(Modifier.height(12.dp))
     if (w.me == null) { Empty("Sign in first", "Open the full app to sign in."); return }
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(w.calls.filter { it.id != Room.ui.value.call?.id }, { "c" + it.id }) { k -> Line(k.caller ?: Person("", name = "?"), w.chats.firstOrNull { it.id == k.chat }?.title(w.me.id) ?: k.title, "Call going on", true, { Room.join(k) }) { Dot(Icons.Rounded.Call, "Join", 46.dp, C.Answer, C.Bg) { Room.join(k) } } }

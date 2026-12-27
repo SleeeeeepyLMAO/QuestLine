@@ -10,9 +10,10 @@ Free calls, chats and screen sharing between Meta Quest 3 and 3S headsets, while
 - **Screen sharing:** show your game with its sound, in Smooth (720p), Balanced (900p) or Sharp (1080p)
 - **Chats:** text one friend or a group of up to 50
 - **Friends:** add people by username, see which game they're in and press Join to open the same one. Only people you accept can text or call you
-- **Small window:** a compact version to leave open next to your game, with mute, share and leave
+- **Small window:** a compact version with mute, share and leave. It can open by itself when a game starts
 - **Profile pictures:** from your files or the headset's camera
 - **Accounts:** a username and password, with a recovery code. Google and Microsoft sign-in show up when the server has them switched on
+- **Test bot:** press the version number under You seven times. The Developer page makes a bot that texts, calls, repeats what you say and shares a test picture
 - **iPhone Connection (beta):** texts, notifications and FaceTime from a paired iPhone, over Bluetooth
 
 ## Install

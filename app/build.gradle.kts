@@ -1,4 +1,8 @@
+import com.android.build.api.instrumentation.*
 import java.util.Properties
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 
 plugins {
     id("com.android.application")
@@ -12,6 +16,33 @@ val keys = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+/**
+ * The call library has a setting for changing the mic's sound before it's sent, but this version never uses it.
+ * This adds the missing call, so muting, game sound and the test bot's voice work. See talk/Tap.kt.
+ */
+abstract class MicTap : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) = classData.className == "org.webrtc.audio.WebRtcAudioRecord\$AudioRecordThread"
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor = object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+        override fun visitMethod(access: Int, name: String, desc: String, sig: String?, ex: Array<out String>?): MethodVisitor {
+            val next = super.visitMethod(access, name, desc, sig, ex); if (name != "run") return next
+            return object : MethodVisitor(Opcodes.ASM9, next) {
+                override fun visitMethodInsn(op: Int, owner: String, n: String, d: String, itf: Boolean) {
+                    if (n == "nativeDataIsRecorded") {
+                        val rec = "org/webrtc/audio/WebRtcAudioRecord"
+                        fun field(f: String, type: String) { super.visitVarInsn(Opcodes.ALOAD, 0); super.visitFieldInsn(Opcodes.GETFIELD, "$rec\$AudioRecordThread", "this\$0", "L$rec;"); super.visitFieldInsn(Opcodes.GETFIELD, rec, f, type) }
+                        super.visitVarInsn(Opcodes.ALOAD, 0); super.visitFieldInsn(Opcodes.GETFIELD, "$rec\$AudioRecordThread", "this\$0", "L$rec;")
+                        field("audioRecord", "Landroid/media/AudioRecord;"); field("byteBuffer", "Ljava/nio/ByteBuffer;")
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, "app/questline/talk/Tap", "recorded", "(Ljava/lang/Object;Landroid/media/AudioRecord;Ljava/nio/ByteBuffer;)V", false)
+                    }
+                    super.visitMethodInsn(op, owner, n, d, itf)
+                }
+                override fun visitMaxs(s: Int, l: Int) = super.visitMaxs(s + 4, l)
+            }
+        }
+    }
+}
+androidComponents { onVariants { v -> v.instrumentation.transformClassesWith(MicTap::class.java, InstrumentationScope.ALL) {}; v.instrumentation.setAsmFramesComputationMode(FramesComputationMode.COPY_FRAMES) } }
+
 android {
     namespace = "app.questline"
     compileSdk = 34
@@ -19,8 +50,8 @@ android {
         applicationId = "app.questline"
         minSdk = 31
         targetSdk = 33   // 33 is what lets the app ask for notifications itself
-        versionCode = 210
-        versionName = "2.1.0"
+        versionCode = 220
+        versionName = "2.2.0"
         manifestPlaceholders["testing"] = "false"
     }
     signingConfigs {
