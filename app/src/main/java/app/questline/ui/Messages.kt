@@ -14,6 +14,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Headset
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +35,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun Messages(t: Inbox, s: Settings) = Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+fun Messages(t: Inbox, s: Settings, onCall: () -> Unit) = Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
     var writing by remember { mutableStateOf(false) }
     val open = t.chats.firstOrNull { it.key == t.open }
     Column(Modifier.weight(0.38f).widthIn(max = 420.dp).fillMaxHeight()) {
@@ -56,7 +58,7 @@ fun Messages(t: Inbox, s: Settings) = Row(Modifier.fillMaxSize(), horizontalArra
     }
     Box(Modifier.weight(0.62f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(C.Surface)) {
         when {
-            open != null -> key(open.key) { Thread(open, s) }
+            open != null -> key(open.key) { Thread(open, s, onCall) }
             writing -> NewText(t) { writing = false }
             else -> Column(Modifier.align(Alignment.Center).padding(32.dp).widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (t.chats.isEmpty()) "No texts yet" else "Pick a conversation", style = ty.headlineMedium); Spacer(Modifier.height(8.dp))
@@ -73,9 +75,10 @@ private fun Problem(text: String) = Column(Modifier.padding(bottom = 12.dp).fill
 }
 
 @Composable
-private fun Thread(c: Chat, s: Settings) = Column(Modifier.fillMaxSize().padding(20.dp)) {
+private fun Thread(c: Chat, s: Settings, onCall: () -> Unit) = Column(Modifier.fillMaxSize().padding(20.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(c.title, style = ty.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (c.name.isNotEmpty()) Text(c.address, style = ty.bodyMedium, color = C.Muted) }
+        Soft("FaceTime", icon = Icons.Rounded.Videocam) { faceTime(c.address, "I'm in VR, hop on FaceTime with me:"); onCall() }; Spacer(Modifier.width(10.dp))
         if ('@' !in c.address) Soft("Call", icon = Icons.Rounded.Call) { Phone.dial(c.address) }
     }
     Spacer(Modifier.height(12.dp))
@@ -87,6 +90,7 @@ private fun Thread(c: Chat, s: Settings) = Column(Modifier.fillMaxSize().padding
             Column(Modifier.fillMaxWidth().animateItem(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 Text(m.text, style = ty.bodyLarge, color = if (mine) C.Bg else C.Text, modifier = Modifier.widthIn(max = 460.dp).clip(RoundedCornerShape(18.dp)).background(if (mine) C.Line else C.Raised)
                     .then(if (m.state == Delivery.Failed) Modifier.clickable { Texts.retry(c, m) } else Modifier).padding(horizontal = 16.dp, vertical = 10.dp))
+                app.questline.call.FaceTime.find(m.text)?.let { url -> Spacer(Modifier.height(6.dp)); Soft("Join FaceTime from VR", icon = Icons.Rounded.Videocam, color = C.Raised) { join(url); onCall() } }
                 Text(when (m.state) { Delivery.Sending -> "Sending"; Delivery.Failed -> "Not sent. Press the text to try again."; else -> short(m.time) }, style = ty.bodySmall, color = if (m.state == Delivery.Failed) C.End else C.Muted, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
             }
         }

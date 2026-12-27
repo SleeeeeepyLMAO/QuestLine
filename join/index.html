@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Join a QuestLine call</title>
+<meta name="description" content="Someone wants to talk to you from inside VR.">
+<meta property="og:title" content="Talk to me in VR">
+<meta property="og:description" content="Tap to join. Nothing to install.">
+<meta property="og:image" content="https://sleeeeeepylmao.github.io/QuestLine/docs/share.jpg">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#141a22">
+<link rel="icon" href="../docs/icon.svg">
+<style>
+@font-face{font-family:Lexend;src:url(../docs/lexend.woff2) format("woff2");font-weight:300 700;font-display:swap}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+:root{color-scheme:dark}
+html,body{height:100%}
+body{margin:0;background:#141a22;color:#f2f4f7;font:400 18px/1.55 Lexend,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:minmax(0,1fr) auto;height:100dvh}
+main{display:grid;place-items:center;padding:24px;overflow:auto;position:relative}
+.talk{text-align:center;max-width:430px}
+.talk img{width:76px;border-radius:20px}
+h1{margin:26px 0 0;font-size:clamp(28px,7vw,38px);line-height:1.15;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
+p{margin:12px 0 0;color:#b0bac7;text-wrap:pretty}
+button{font:600 20px Lexend,system-ui,sans-serif;border:0;border-radius:18px;cursor:pointer;color:#141a22;background:#ffd166;padding:20px 40px;margin-top:30px}
+button:hover{filter:brightness(1.07)}button:active{transform:scale(.97)}
+button:focus-visible{outline:3px solid #f2f4f7;outline-offset:3px}
+button:disabled{background:#2b3543;color:#b0bac7;cursor:default}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0d1117}
+nav{display:flex;justify-content:center;align-items:center;gap:14px;padding:16px 20px calc(16px + env(safe-area-inset-bottom));background:#1e2631}
+nav span{flex:1;color:#b0bac7;font-size:16px;font-variant-numeric:tabular-nums}
+nav button{margin:0;padding:0 24px;height:56px;font-size:17px;background:#2b3543;color:#f2f4f7}
+nav button[aria-pressed=true]{background:#f2f4f7;color:#141a22}
+nav #end{background:#ff7d74;color:#141a22}
+@media(max-width:460px){nav{gap:10px}nav button{padding:0 18px}}
+@media(prefers-reduced-motion:reduce){button:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="talk" id="talk"><img src="../docs/icon.svg" alt=""><h1 id="head">Someone in VR wants to talk</h1><p id="say">Tap to join. Your browser will ask to use your microphone. Nothing to install.</p><button id="join">Join the call</button></div>
+<video id="view" playsinline autoplay muted hidden></video>
+</main>
+<nav id="bar" hidden><span id="time">0:00</span><button id="mute" aria-pressed="false">Mute</button><button id="full" hidden>Full screen</button><button id="end">End</button></nav>
+<audio id="ear" autoplay></audio>
+<script>
+const $ = id => document.getElementById(id), code = location.hash.slice(1), here = new URLSearchParams(location.search);
+// A different helper is only allowed on localhost, for testing.
+const broker = ['localhost', '127.0.0.1'].includes(location.hostname) && here.get('broker') || 'wss://0.peerjs.com';
+const ice = [{urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478']}, {urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp'}];
+let ws, pc, dc, mic, host = 'questline-' + code, started, over = false, clock, beat, slow, queue = [], answered = false, line;
+
+function show(head, say, button) {
+  $('talk').hidden = false; $('view').hidden = true; $('head').textContent = head; $('say').textContent = say;
+  $('join').hidden = !button; $('join').disabled = false; if (button) $('join').textContent = button;
+}
+function send(type, payload) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({type, payload: {...payload, type: 'media', connectionId: line}, dst: host})); }
+function stop() {
+  clearInterval(clock); clearInterval(beat); clearTimeout(slow);
+  try { ws && (ws.onclose = null, ws.close()); } catch {} try { pc && pc.close(); } catch {}
+  mic && mic.getTracks().forEach(t => t.stop()); ws = pc = dc = mic = null; $('bar').hidden = true; $('ear').srcObject = null; $('view').srcObject = null;
+}
+function finish(head, say, again) { if (over) return; over = true; stop(); show(head, say, again && 'Try again'); }
+
+async function join() {
+  over = false; answered = false; queue = []; line = 'mc_' + Math.random().toString(36).slice(2, 12); $('join').disabled = true; $('join').textContent = 'Joining…';
+  try { mic = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}}); }
+  catch { show('Your microphone is off', 'Allow the microphone for this page in your browser, then try again.', 'Try again'); return; }
+  $('say').textContent = 'Connecting to the headset.';
+  const id = 'questline-guest-' + [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+  ws = new WebSocket(`${broker}/peerjs?key=peerjs&id=${id}&token=${id.slice(-8)}&version=1.5.5`);
+  beat = setInterval(() => ws && ws.readyState === 1 && ws.send('{"type":"HEARTBEAT"}'), 5000);
+  slow = setTimeout(() => finish("Couldn't connect", 'The two of you couldn\'t reach each other. Switching to Wi-Fi often helps.', true), 30000);
+  ws.onmessage = async e => {
+    const m = JSON.parse(e.data), p = m.payload || {};
+    try {
+      if (m.type === 'OPEN') await call();
+      else if (m.type === 'ANSWER') { await pc.setRemoteDescription(p.sdp); answered = true; queue.forEach(c => pc.addIceCandidate(c)); queue = []; }
+      else if (m.type === 'CANDIDATE') answered ? await pc.addIceCandidate(p.candidate) : queue.push(p.candidate);
+      else if (m.type === 'EXPIRE') { if (!answered) finish('This call has ended', 'Ask them to send you a new link.', true); }
+      else if (m.type === 'LEAVE') started ? finish('Call ended', 'You can close this page.') : finish('Already in a call', 'Someone else is on this link right now.', true);
+    } catch (err) { console.error(err); }
+  };
+  ws.onclose = () => { if (!started) finish("Couldn't connect", 'Check your internet and try again.', true); };
+}
+
+async function call() {
+  pc = new RTCPeerConnection({iceServers: ice});
+  pc.addTransceiver(mic.getAudioTracks()[0], {direction: 'sendrecv', streams: [mic]}); pc.addTransceiver('video', {direction: 'recvonly'});
+  dc = pc.createDataChannel('talk'); dc.onmessage = e => { const m = JSON.parse(e.data); if (m.bye) finish('Call ended', 'You can close this page.'); else picture(m.sharing); };
+  pc.onicecandidate = e => e.candidate && send('CANDIDATE', {candidate: e.candidate.toJSON()});
+  pc.ontrack = e => { const s = new MediaStream([e.track]); if (e.track.kind === 'audio') { $('ear').srcObject = s; $('ear').play().catch(() => {}); } else $('view').srcObject = s; };
+  pc.onconnectionstatechange = () => { if (!pc) return; if (pc.connectionState === 'connected') live(); if (pc.connectionState === 'failed') finish(started ? 'Connection lost' : "Couldn't connect", 'Try joining again.', true); };
+  await pc.setLocalDescription(await pc.createOffer()); send('OFFER', {sdp: {type: 'offer', sdp: pc.localDescription.sdp}});
+}
+function live() {
+  if (started) return; started = Date.now(); clearTimeout(slow);
+  show('You\'re connected', 'Say hi. If they share their game, it shows up here.'); $('bar').hidden = false;
+  clock = setInterval(() => { const s = (Date.now() - started) / 1000 | 0; $('time').textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; }, 500);
+}
+function picture(on) { $('talk').hidden = !!on; $('view').hidden = !on; $('full').hidden = !on || !($('view').requestFullscreen || $('view').webkitEnterFullscreen); if (on) $('view').play().catch(() => {}); }
+
+$('join').onclick = () => { started = null; join(); };
+$('mute').onclick = () => { const t = mic.getAudioTracks()[0]; t.enabled = !t.enabled; $('mute').textContent = t.enabled ? 'Mute' : 'Unmute'; $('mute').setAttribute('aria-pressed', String(!t.enabled)); dc && dc.readyState === 'open' && dc.send(JSON.stringify({muted: !t.enabled})); };
+$('end').onclick = () => { try { dc.send('{"bye":true}'); } catch {} setTimeout(() => finish('Call ended', 'You can close this page.'), 150); };
+$('full').onclick = () => { const v = $('view'); v.requestFullscreen ? v.requestFullscreen() : v.webkitEnterFullscreen(); };
+addEventListener('pagehide', () => { try { dc.send('{"bye":true}'); } catch {} });
+if (!/^[a-z0-9]{14}$/.test(code)) show('This link is incomplete', 'Ask them to send it again.');
+else if (!navigator.mediaDevices || !window.RTCPeerConnection) show("This browser can't join", 'Open the link in Safari, Chrome or Edge.');
+</script>
+</body>
+</html>

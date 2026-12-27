@@ -18,9 +18,10 @@ android {
     defaultConfig {
         applicationId = "app.questline"
         minSdk = 31
-        targetSdk = 32
-        versionCode = 90
-        versionName = "0.9.0"
+        targetSdk = 33   // 33 is what lets the app ask for notifications itself
+        versionCode = 95
+        versionName = "0.9.5"
+        manifestPlaceholders["testing"] = "false"
     }
     signingConfigs {
         create("release") {
@@ -43,6 +44,7 @@ android {
         // Same as release, plus x86_64 so it runs on a PC emulator.
         create("emulator") {
             initWith(getByName("release"))
+            manifestPlaceholders["testing"] = "true"
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         }
     }
@@ -67,6 +69,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("io.getstream:stream-webrtc-android:1.3.8")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.webkit:webkit:1.11.0")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     testImplementation("junit:junit:4.13.2")
 }

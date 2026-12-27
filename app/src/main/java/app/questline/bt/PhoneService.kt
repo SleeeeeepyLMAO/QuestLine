@@ -51,17 +51,26 @@ object Alerts {
     fun open(c: Context, chat: String?, tab: String? = null): PendingIntent = PendingIntent.getActivity(c, (chat + tab).hashCode(),
         Intent(c, MainActivity::class.java).apply { chat?.let { putExtra("chat", it) }; tab?.let { putExtra("tab", it) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    private fun action(c: Context, a: String, label: String) = Notification.Action.Builder(null, label,
-        PendingIntent.getService(c, a.hashCode(), Intent(c, PhoneService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)).build()
+    private fun join(c: Context, url: String): PendingIntent = PendingIntent.getActivity(c, url.hashCode(), Intent(c, MainActivity::class.java).putExtra("facetime", url), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    fun service(c: Context, s: Class<*>, a: String): PendingIntent = PendingIntent.getService(c, a.hashCode(), Intent(c, s).setAction(a), PendingIntent.FLAG_IMMUTABLE)
+    private fun action(c: Context, a: String, label: String) = Notification.Action.Builder(null, label, service(c, PhoneService::class.java, a)).build()
+
+    /** Android hides every pop-up from an app until you allow it. */
+    fun allowed(c: Context) = manager(c).areNotificationsEnabled()
+
+    fun joined(c: Context, who: String) { channels(c); manager(c).notify(7, note(c, "texts", R.drawable.ic_call, who.ifEmpty { "Your guest" } + " joined", "Your headset mic is on").setContentIntent(open(c, null, "Calls")).setTimeoutAfter(8000).build()) }
+    fun test(c: Context) { channels(c); manager(c).notify(8, note(c, "texts", R.drawable.ic_bell, "Pop-ups work", "Calls, texts and notifications will look like this.").setContentIntent(open(c, null, "Settings")).build()) }
 
     private fun note(c: Context, channel: String, icon: Int, title: String, text: String) =
-        Notification.Builder(c, channel).setSmallIcon(icon).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
+        Notification.Builder(c, channel).setSmallIcon(icon).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setShowWhen(true).setVisibility(Notification.VISIBILITY_PUBLIC)
 
     fun call(c: Context, s: CallState) {
         channels(c)
         if (s.phase != Phase.Incoming) { manager(c).cancel(2); return }
         if (!set.callPopups || set.quiet) return
-        manager(c).notify(2, note(c, "calls", R.drawable.ic_call, Texts.nameFor(s.number) ?: s.name.ifEmpty { s.number }.ifEmpty { "Incoming call" }, "Calling your iPhone")
+        val face = Phone.ui.value.face
+        manager(c).notify(2, note(c, "calls", if (face != null) R.drawable.ic_video else R.drawable.ic_call, Texts.nameFor(s.number) ?: face?.name?.ifEmpty { null } ?: s.name.ifEmpty { s.number }.ifEmpty { "Incoming call" }, if (face == null) "Calling your iPhone" else if (face.video) "FaceTime video" else "FaceTime audio")
             .setCategory(Notification.CATEGORY_CALL).setContentIntent(open(c, null, "Calls")).setAutoCancel(false)
             .addAction(action(c, "decline", "Decline")).addAction(action(c, "answer", "Answer")).setOnlyAlertOnce(true).build())
     }
@@ -75,8 +84,10 @@ object Alerts {
     fun text(c: Context, chat: Chat, text: String) {
         if (!set.textPopups || set.quiet) return
         channels(c)
-        manager(c).notify(chat.key, 3, note(c, "texts", R.drawable.ic_text, chat.title, if (set.hideWords) "New text" else text).setCategory(Notification.CATEGORY_MESSAGE)
-            .setContentIntent(open(c, chat.key)).addAction(Notification.Action.Builder(null, "Reply", open(c, chat.key)).build()).build())
+        val face = app.questline.call.FaceTime.find(text)
+        manager(c).notify(chat.key, 3, note(c, "texts", R.drawable.ic_text, chat.title, if (face != null) "Wants to FaceTime" else if (set.hideWords) "New text" else text).setCategory(Notification.CATEGORY_MESSAGE)
+            .setContentIntent(open(c, chat.key)).addAction(Notification.Action.Builder(null, "Reply", open(c, chat.key)).build())
+            .apply { face?.let { addAction(Notification.Action.Builder(null, "Join", join(c, it)).build()) } }.build())
     }
 
     fun notice(c: Context, n: Notice) {

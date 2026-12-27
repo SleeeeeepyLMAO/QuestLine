@@ -9,11 +9,17 @@ Your iPhone's texts, calls and notifications inside a Meta Quest 3 or 3S. Works 
 - **Texts:** read and reply, start new ones, your own quick replies, contact names
 - **Calls:** rings in the headset too, answer, decline, hold, keypad, recent calls
 - **Notifications:** every other iPhone app, with clearing and per-app mute
-- **Private:** the app has no internet access, and history stays on the headset
+- **FaceTime from VR:** open a friend's FaceTime link inside QuestLine. They hear your headset mic and see a card with your letter, then your game when you share your screen
+- **Web link calls:** the same thing for friends without an iPhone, in their browser
+- **Private:** texts, contacts and history stay on the headset. The internet is only used for headset calls
 
 ## Beta
 
-Call sound stays on the iPhone for now. On a Quest 3, the iPhone's voice link drops right after it opens. The likely reason is that the only kind an app can ask for uses an older format that newer iPhones refuse. Texting and notifications are new and not yet confirmed on a real headset.
+Regular phone calls ring in the headset, but their sound stays on the iPhone. On a Quest 3, the iPhone's voice link drops right after it opens. The likely reason is that the only kind an app can ask for uses an older format that newer iPhones refuse.
+
+FaceTime uses Apple's own web page. Apple doesn't offer screen sharing there, so QuestLine sends the game as the camera picture. It isn't an official integration and Apple could change the page at any time.
+
+Web link calls connect people directly, with the free [PeerJS](https://peerjs.com) server making the introduction. For heavy use, run your own.
 
 ## Install
 

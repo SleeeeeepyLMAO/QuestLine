@@ -8,6 +8,10 @@ import kotlinx.serialization.json.Json
 
 @Serializable data class Settings(
     val accent: Int = 0,
+    /** Your letter on the camera-off card. */
+    val name: String = "",
+    /** A FaceTime link made on your own iPhone. It keeps working, so one is enough. */
+    val faceTime: String = "",
     val autoConnect: Boolean = true,
     val textPopups: Boolean = true,
     val callPopups: Boolean = true,

@@ -24,13 +24,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.questline.bt.*
+import app.questline.call.LinkState
 import app.questline.proto.Phase
 import kotlinx.coroutines.delay
 
 @Composable
-fun Calls(u: Ui, past: List<Past>, since: Long?) = AnimatedContent(u.call.phase == Phase.Idle, label = "call", transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(260), 0.97f)) togetherWith fadeOut(tween(120)) }) { idle ->
-    if (idle) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) { Pad(Modifier.width(340.dp).fillMaxHeight()); History(past, Modifier.weight(1f).fillMaxHeight()) }
-    else Live(u, since)
+fun Calls(u: Ui, past: List<Past>, since: Long?, l: LinkState, t: Inbox, s: Settings, onShare: () -> Unit) = AnimatedContent(u.call.phase == Phase.Idle, label = "call", transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(260), 0.97f)) togetherWith fadeOut(tween(120)) }) { idle ->
+    if (idle) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) { Pad(Modifier.width(340.dp).fillMaxHeight()); Column(Modifier.weight(1f).fillMaxHeight()) { LinkCard(l, t, s); Spacer(Modifier.height(16.dp)); History(past, Modifier.weight(1f).fillMaxWidth()) } }
+    else Live(u, since, s, onShare)
 }
 
 @Composable
@@ -73,8 +74,8 @@ private fun History(past: List<Past>, modifier: Modifier) = Column(modifier.clip
 private fun clock(s: Long) = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 
 @Composable
-private fun Live(u: Ui, since: Long?) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(C.Surface).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-    val c = u.call; val who = Texts.nameFor(c.number) ?: c.name.ifEmpty { c.number }.ifEmpty { "Unknown number" }; val named = who != c.number && c.number.isNotEmpty()
+private fun Live(u: Ui, since: Long?, s: Settings, onShare: () -> Unit) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(C.Surface).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    val c = u.call; val who = Texts.nameFor(c.number) ?: u.face?.name?.ifEmpty { null } ?: c.name.ifEmpty { c.number }.ifEmpty { "Unknown number" }; val vr = c.number.isNotEmpty() && s.faceTime.isNotEmpty() && Texts.ui.value.ready; val named = who != c.number && c.number.isNotEmpty()
     var pad by remember { mutableStateOf(false) }; var typed by remember { mutableStateOf("") }
     val ringing = c.phase != Phase.Active
     if (!pad) { if (ringing) Pulse(if (c.phase == Phase.Incoming) C.Answer else C.Line, 112.dp) { Face(who, 112.dp) } else Face(who, 112.dp, Modifier.padding(bottom = 18.dp)) }
@@ -82,17 +83,20 @@ private fun Live(u: Ui, since: Long?) = Column(Modifier.fillMaxSize().clip(Round
     if (named) Text(c.number, style = ty.bodyLarge, color = C.Muted)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(since) { while (since != null) { now = System.currentTimeMillis(); delay(500) } }
-    Text(when { pad && typed.isNotEmpty() -> typed; c.phase == Phase.Incoming -> "is calling your iPhone"; c.phase == Phase.Dialing -> "Calling…"; c.held -> "On hold"; since != null -> clock(((now - since) / 1000).coerceAtLeast(0)); else -> "" }, style = ty.titleMedium, color = C.Muted)
+    Text(when { pad && typed.isNotEmpty() -> typed; c.phase == Phase.Incoming -> if (u.face == null) "is calling your iPhone" else if (u.face.video) "FaceTime video" else "FaceTime audio"; c.phase == Phase.Dialing -> "Calling…"; c.held -> "On hold"; since != null -> clock(((now - since) / 1000).coerceAtLeast(0)); else -> "" }, style = ty.titleMedium, color = C.Muted)
     Spacer(Modifier.height(22.dp))
     if (c.phase == Phase.Incoming) Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-        Round("Decline", Icons.Rounded.CallEnd, C.End, C.Bg, 88.dp) { Phone.hangUp() }; Round("Answer", Icons.Rounded.Call, C.Answer, C.Bg, 88.dp) { Phone.answer() }
-    } else {
+        Round("Decline", Icons.Rounded.CallEnd, C.End, C.Bg, 88.dp) { Phone.hangUp() }; Round("Accept", if (u.face?.video == true) Icons.Rounded.Videocam else Icons.Rounded.Call, C.Answer, C.Bg, 88.dp) { Phone.answer() }
+        if (vr) Round("Accept in VR", Icons.Rounded.Headset, C.Line, C.Bg, 88.dp) { Phone.hangUp(); faceTime(c.number, "I'm in VR, call me here:") }
+    }
+    if (c.phase == Phase.Incoming) { Spacer(Modifier.height(18.dp)); Text(if (vr) "Accept in VR moves it to FaceTime, so you talk through the headset." else "To talk through the headset, save your FaceTime link in Settings.", style = ty.bodyMedium, color = C.Muted) } else {
         if (pad) { Keys { typed += it; Phone.key(it) }; Spacer(Modifier.height(18.dp)) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (u.voiceOpen) Round(if (u.muted) "Unmute" else "Mute", if (u.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic, if (u.muted) C.Text else C.Raised, if (u.muted) C.Bg else C.Text) { Phone.mute() }
             Round(if (pad) "Hide keys" else "Keypad", Icons.Rounded.Dialpad, if (pad) C.Text else C.Raised, if (pad) C.Bg else C.Text) { pad = !pad; typed = "" }
             if (c.phase == Phase.Active) Round(if (c.held) "Resume" else "Hold", if (c.held) Icons.Rounded.PlayArrow else Icons.Rounded.Pause) { Phone.swap() }
             Round(if (u.voiceOpen) "Use iPhone" else "Use headset", if (u.voiceOpen) Icons.Rounded.PhoneIphone else Icons.Rounded.Headset) { Phone.moveSound() }
+            Round("Share screen", Icons.Rounded.ScreenShare, C.Line, C.Bg, enabled = vr) { Phone.hangUp(); if (faceTime(c.number, "Switch to FaceTime with me so I can show you my screen:")) onShare() }
             Round("End", Icons.Rounded.CallEnd, C.End, C.Bg) { Phone.hangUp() }
         }
         if (u.voiceOpen) { Spacer(Modifier.height(16.dp)); Row(verticalAlignment = Alignment.CenterVertically) {
@@ -100,9 +104,12 @@ private fun Live(u: Ui, since: Long?) = Column(Modifier.fillMaxSize().clip(Round
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { (1..CallAudio.LEVELS.lastIndex).forEach { Box(Modifier.size(width = 30.dp, height = 8.dp).clip(CircleShape).background(if (it <= u.volume) C.Line else C.Raised)) } }
             IconButton({ Phone.volume(1) }, Modifier.size(52.dp), u.volume < CallAudio.LEVELS.lastIndex) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Louder", tint = C.Muted) }
         } }
+        Text(if (vr) "Share screen moves this call to FaceTime and texts them your link." else "Save your FaceTime link in Settings to share your screen from here.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 16.dp))
         AnimatedVisibility(u.voiceDropped && !u.voiceOpen) { Column(Modifier.padding(top = 18.dp).widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("The headset couldn't keep the call's sound", style = ty.titleMedium); Text("Pick up your iPhone to talk, or give it the call here.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(12.dp))
-            Soft("Give the call to the iPhone", icon = Icons.Rounded.PhoneIphone, color = C.Surface) { Phone.talkOnPhone() }
+            Text("The headset couldn't keep the call's sound", style = ty.titleMedium); Text("Talk on your iPhone, or press Share screen to move this to FaceTime in VR.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Soft("Use the iPhone", icon = Icons.Rounded.PhoneIphone, color = C.Surface) { Phone.talkOnPhone() }
+            }
         } }
     }
     c.waiting?.let { w -> Spacer(Modifier.height(18.dp)); Row(Modifier.clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

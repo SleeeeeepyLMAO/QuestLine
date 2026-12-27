@@ -23,7 +23,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.questline.bt.*
+import app.questline.call.LinkState
+import app.questline.call.Stage
 import app.questline.proto.Phase
+
+/** Things only the activity can open. */
+class Doors(val share: () -> Unit, val popups: () -> Unit)
 
 enum class Tab(val icon: ImageVector) { Messages(Icons.Rounded.ChatBubble), Calls(Icons.Rounded.Call), Notifications(Icons.Rounded.Notifications), Settings(Icons.Rounded.Settings) }
 
@@ -49,23 +54,29 @@ private fun Why(icon: ImageVector, title: String, text: String) = Row(verticalAl
 }
 
 @Composable
-fun Home(u: Ui, t: Inbox, f: Feed, past: List<Past>, since: Long?, s: Settings, tab: Tab, onTab: (Tab) -> Unit) = Surface(Modifier.fillMaxSize(), color = C.Bg) {
+fun Home(u: Ui, t: Inbox, f: Feed, past: List<Past>, since: Long?, s: Settings, l: LinkState, popups: Boolean, doors: Doors, tab: Tab, onTab: (Tab) -> Unit) = Surface(Modifier.fillMaxSize(), color = C.Bg) {
     LaunchedEffect(u.call.phase) { if (u.call.phase == Phase.Incoming) onTab(Tab.Calls) }
     LaunchedEffect(s.accent) { C.Line = Accents.getOrElse(s.accent) { Accents[0] }.second }
     val linked = u.connected != null || t.ready
     Row(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.width(216.dp).fillMaxHeight().padding(start = 18.dp, top = 24.dp, bottom = 22.dp)) {
-            Tab.entries.forEach { x -> Rail(x, x == tab, when (x) { Tab.Messages -> t.chats.sumOf { it.unread }; else -> 0 }, x == Tab.Calls && u.call.phase != Phase.Idle) { onTab(x) }; Spacer(Modifier.height(6.dp)) }
+            Tab.entries.forEach { x -> Rail(x, x == tab, when (x) { Tab.Messages -> t.chats.sumOf { it.unread }; else -> 0 }, x == Tab.Calls && (u.call.phase != Phase.Idle || l.stage != Stage.Off)) { onTab(x) }; Spacer(Modifier.height(6.dp)) }
             Spacer(Modifier.weight(1f)); Status(u, t)
         }
-        AnimatedContent(tab, Modifier.weight(1f).fillMaxHeight().padding(start = 22.dp, end = 26.dp, top = 24.dp, bottom = 24.dp), label = "tab",
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 22.dp, end = 26.dp, top = 24.dp, bottom = 24.dp)) {
+        AnimatedVisibility(!popups) { Row(Modifier.padding(bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.Raised).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.NotificationsOff, null, tint = C.End); Spacer(Modifier.width(14.dp))
+            Text("Your Quest is blocking QuestLine's pop-ups", style = ty.titleMedium, modifier = Modifier.weight(1f)); Spacer(Modifier.width(12.dp)); Soft("Allow", color = C.Surface, onClick = doors.popups)
+        } }
+        AnimatedContent(tab, Modifier.weight(1f).fillMaxWidth(), label = "tab",
             transitionSpec = { val d = if (targetState.ordinal > initialState.ordinal) 1 else -1; (fadeIn(tween(180)) + slideInVertically(tween(260)) { d * it / 24 }) togetherWith fadeOut(tween(90)) using SizeTransform(false) }) { x ->
             when (x) {
-                Tab.Messages -> if (t.chats.isEmpty() && !linked) Connect(u) else Messages(t, s)
-                Tab.Calls -> if (u.connected == null) Connect(u) else Calls(u, past, since)
+                Tab.Messages -> if (t.chats.isEmpty() && !linked) Connect(u) else Messages(t, s) { onTab(Tab.Calls) }
+                Tab.Calls -> if (l.local) FaceTimeScreen(l, doors.share) else if (l.stage != Stage.Off && u.call.phase == Phase.Idle) LinkScreen(l, t, doors.share) else if (u.connected == null) Column { Column(Modifier.weight(1f)) { Connect(u) }; Spacer(Modifier.height(16.dp)); LinkCard(l, t, s) } else Calls(u, past, since, l, t, s, doors.share)
                 Tab.Notifications -> if (!linked && f.items.isEmpty()) Connect(u) else NoticesScreen(f, s)
-                Tab.Settings -> SettingsScreen(u, t, f, s)
+                Tab.Settings -> SettingsScreen(u, t, f, s, popups, doors)
             }
+        }
         }
     }
 }

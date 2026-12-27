@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.questline.BuildConfig
 import app.questline.bt.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun NoticesScreen(f: Feed, s: Settings) = Column(Modifier.fillMaxSize()) {
@@ -58,7 +59,7 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) = 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings) {
+fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings, popups: Boolean, doors: Doors) {
     var report by remember { mutableStateOf(false) }; var wipe by remember { mutableStateOf(false) }
     if (report) { Column(Modifier.fillMaxSize()) { Soft("Back to Settings", icon = Icons.Rounded.ArrowBackIosNew) { report = false }; Spacer(Modifier.height(14.dp)); Report(u, t, f) }; return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -69,6 +70,12 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings) {
             Toggle("Texts", null, s.textPopups, !s.quiet) { Prefs.set { copy(textPopups = it) } }
             Toggle("Other apps", "Mute a single app from the Notifications list.", s.appPopups, !s.quiet) { Prefs.set { copy(appPopups = it) } }
             Toggle("Hide what they say", "Shows who it's from, not the message. Good for recording or casting.", s.hideWords, !s.quiet) { Prefs.set { copy(hideWords = it) } }
+            Spacer(Modifier.height(8.dp)); val c = androidx.compose.ui.platform.LocalContext.current; val scope = rememberCoroutineScope(); var wait by remember { mutableIntStateOf(0) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!popups) Soft("Allow pop-ups", icon = Icons.Rounded.Notifications, onClick = doors.popups)
+                Soft(if (wait > 0) "Pop-up in $wait" else "Send a test in 10 seconds", icon = Icons.Rounded.NotificationsActive, enabled = popups && wait == 0) { scope.launch { for (i in 10 downTo 1) { wait = i; kotlinx.coroutines.delay(1000) }; wait = 0 }; android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Alerts.test(c.applicationContext) }, 10_000) }
+                Text(if (popups) "Open a game to see it there." else "Blocked by your Quest right now.", style = ty.bodyMedium, color = if (popups) C.Muted else C.End)
+            }
         }
         Group("Ringing") {
             Toggle("Ring in the headset", "Your iPhone rings too.", s.ring) { Prefs.set { copy(ring = it) } }
@@ -81,6 +88,7 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings) {
                 Soft("Listen", icon = Icons.Rounded.VolumeUp, enabled = s.ring && !playing) { playing = true }
             }
         }
+        Group("FaceTime from VR") { FaceSetup(t, s) }
         Group("Quick replies") {
             Text("One press sends these from any conversation.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { s.quick.forEach { q -> Row(Modifier.clip(RoundedCornerShape(16.dp)).background(C.Raised).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) { Text(q, style = ty.bodyLarge); IconButton({ Prefs.set { copy(quick = quick - q) } }, Modifier.size(50.dp)) { Icon(Icons.Rounded.Close, "Remove $q", Modifier.size(20.dp), tint = C.Muted) } } } }
@@ -104,7 +112,7 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings) {
                 if (!wipe) Soft("Erase history", icon = Icons.Rounded.Delete) { wipe = true } else { Soft("Erase texts and calls from this headset", color = C.Bg) { Texts.clear(); Recents.clear(); wipe = false }; Soft("Keep them") { wipe = false } }
             }
             Spacer(Modifier.height(14.dp))
-            Text("QuestLine ${BuildConfig.VERSION_NAME}. Your texts and calls stay on this headset. The app has no internet access.", style = ty.bodyMedium, color = C.Muted)
+            Text("QuestLine ${BuildConfig.VERSION_NAME}. Texts, contacts and call history stay on this headset. Only headset calls use the internet, and those go straight to the person you called.", style = ty.bodyMedium, color = C.Muted)
         }
     }
 }
@@ -118,6 +126,7 @@ private fun Report(u: Ui, t: Inbox, f: Feed) = Column(Modifier.fillMaxSize().cli
             Check("Call sound", if (u.voiceOpen) "in the headset" else if (u.voiceDropped) "dropped" else "not open", if (u.voiceOpen) true else if (u.voiceDropped) false else null)
         }
         Column(Modifier.weight(1f)) {
+            Check("Pop-ups", if (Alerts.allowed(androidx.compose.ui.platform.LocalContext.current)) "allowed" else "blocked", Alerts.allowed(androidx.compose.ui.platform.LocalContext.current))
             Check("Texts", if (t.ready) "connected" else "not connected", if (t.ready) true else null)
             Check("Contacts", if (t.book.isEmpty()) "none yet" else "${t.book.size} numbers", if (t.book.isEmpty()) null else true)
             Check("Notifications", if (f.ready) "connected" else "not connected", if (f.ready) true else null)

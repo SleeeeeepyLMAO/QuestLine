@@ -126,7 +126,6 @@ object Notices {
         if (id == SOURCE) {
             val e = Ancs.event(v) ?: return
             if (e.kind == Ancs.Kind.Removed) { events.remove(e.uid); ui.update { f -> f.copy(items = f.items.filter { it.uid != e.uid }) }; Alerts.dropNotice(context, e.uid); return }
-            if (e.category == Ancs.INCOMING_CALL && Phone.ui.value.connected != null) return   // already ringing through call controls
             events[e.uid] = e; ask(Ancs.askNotice(e.uid))
         } else if (id == DATA) when (val r = pieces.feed(v)) {
             is Ancs.Notice -> { done(); notice(r) }
@@ -153,6 +152,10 @@ object Notices {
 
     private fun notice(n: Ancs.Notice) {
         val e = events[n.uid] ?: return
+        if (e.category == Ancs.INCOMING_CALL) {
+            if (n.app.contains("facetime", true)) { val all = n.title + n.subtitle + n.message; Phone.ringingIs(Face(n.title.takeUnless { it.contains("facetime", true) }.orEmpty(), !all.contains("audio", true))) }
+            if (Phone.ui.value.connected != null) return   // already ringing through call controls
+        }
         val known = ui.value.names[n.app]
         val text = listOf(n.subtitle, n.message).filter { it.isNotBlank() }.joinToString("\n")
         val x = Notice(n.uid, n.app, known ?: n.app.substringAfterLast('.').replaceFirstChar { it.uppercase() }, n.title, text, System.currentTimeMillis(), e.canClear)

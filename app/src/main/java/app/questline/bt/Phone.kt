@@ -25,7 +25,11 @@ import kotlin.concurrent.thread
 
 data class Found(val address: String, val name: String, val paired: Boolean, val phone: Boolean)
 
+/** What kind of FaceTime call is ringing, if the iPhone says it is one. */
+data class Face(val name: String, val video: Boolean)
+
 data class Ui(
+    val face: Face? = null,
     val bluetoothOn: Boolean = true,
     val devices: List<Found> = emptyList(),
     val searching: Boolean = false,
@@ -50,6 +54,7 @@ object Phone {
     private val HANDS_FREE: UUID = UUID.fromString("0000111e-0000-1000-8000-00805f9b34fb")
 
     private lateinit var context: Context
+    val appContext: Context get() = context
     private lateinit var adapter: BluetoothAdapter
     private lateinit var audio: CallAudio
     private lateinit var links: VoiceLink
@@ -194,6 +199,7 @@ object Phone {
             val p = Prefs.now.value
             if (c.phase == Phase.Incoming && p.ring && !p.quiet && !ui.value.voiceOpen) Ringer.start(p.ringVolume) else Ringer.stop()
             if (before.phase != c.phase || before.number != c.number) Alerts.call(context, c)
+            if (c.phase == Phase.Idle) ui.update { it.copy(face = null) }
             if (c.phase == Phase.Idle && before.phase != Phase.Idle) { closeVoice(); ui.update { it.copy(voiceDropped = false) } }
         }, ::log)
         handsFree = hf
@@ -229,6 +235,9 @@ object Phone {
     private fun voiceDown() { runCatching { audio.stop() }; log("Voice channel closed"); ui.update { it.copy(voiceOpen = false, muted = false) } }
 
     private fun closeVoice() { val v = voice ?: return; voice = null; v.close(); voiceDown() }
+
+    /** The iPhone's notification says which app is ringing. Plain call controls don't. */
+    fun ringingIs(face: Face) { ui.update { it.copy(face = face) }; if (ui.value.call.phase == Phase.Incoming) Alerts.call(context, ui.value.call) }
 
     fun answer() { handsFree?.answer() }
     fun hangUp() { if (ui.value.call.phase == Phase.Incoming) Recents.decline(); handsFree?.hangUp() }

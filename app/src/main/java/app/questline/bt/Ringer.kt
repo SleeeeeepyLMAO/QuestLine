@@ -34,14 +34,20 @@ object Ringer {
         runCatching {
             val s = render()
             // Media, so it follows the headset's normal volume and can be heard over a game.
-            track = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(s.size * 2).build().apply {
-                    write(s, 0, s.size); setLoopPoints(0, s.size, -1); setVolume(volume / 10f); play()
-                }
+            track = build(s).apply { setLoopPoints(0, s.size, -1); setVolume(volume / 10f); play() }
         }.onFailure { Phone.log("Ringtone: ${it.message}") }
     }
+
+    /** Two quick notes, for when someone joins. */
+    fun chirp() { kotlin.concurrent.thread(isDaemon = true) { runCatching {
+        val s = render().copyOfRange((RATE * 0.32).toInt(), (RATE * 0.88).toInt()).also { a -> for (i in 0 until 2000) a[a.size - 1 - i] = (a[a.size - 1 - i] * i / 2000).toShort() }
+        val t = build(s).apply { setVolume(0.6f); play() }; Thread.sleep(700); t.release()
+    } } }
+
+    private fun build(s: ShortArray) = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+        .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(s.size * 2).build().apply { write(s, 0, s.size) }
 
     @Synchronized fun stop() { track?.let { runCatching { it.stop() }; it.release() }; track = null }
 }
