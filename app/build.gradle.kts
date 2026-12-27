@@ -19,8 +19,8 @@ android {
         applicationId = "app.questline"
         minSdk = 31
         targetSdk = 33   // 33 is what lets the app ask for notifications itself
-        versionCode = 200
-        versionName = "2.0.0"
+        versionCode = 210
+        versionName = "2.1.0"
         manifestPlaceholders["testing"] = "false"
     }
     signingConfigs {
@@ -48,6 +48,12 @@ android {
             ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         }
     }
+    // full: from the website, with the iPhone part. store: what the Meta Horizon Store allows.
+    flavorDimensions += "shop"
+    productFlavors {
+        create("full") { dimension = "shop"; buildConfigField("boolean", "STORE", "false") }
+        create("store") { dimension = "shop"; buildConfigField("boolean", "STORE", "true") }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -72,7 +78,7 @@ dependencies {
     implementation("io.getstream:stream-webrtc-android:1.3.8")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.webkit:webkit:1.11.0")
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+    "fullImplementation"("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     implementation("com.meta.horizon.platform.sdk:core-kotlin:0.2.2")
     implementation("com.meta.horizon.platform.sdk:notifications-kotlin:0.2.2")
     testImplementation("junit:junit:4.13.2")

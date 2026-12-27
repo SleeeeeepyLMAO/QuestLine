@@ -1,8 +1,8 @@
 <resources>
     <style name="Theme.QuestLine" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF121821</item>
-        <item name="android:statusBarColor">#FF121821</item>
-        <item name="android:navigationBarColor">#FF121821</item>
+        <item name="android:windowBackground">#FF0B0F1C</item>
+        <item name="android:statusBarColor">#FF0B0F1C</item>
+        <item name="android:navigationBarColor">#FF0B0F1C</item>
     </style>
-    <color name="ic_bg">#FFD166</color>
+    <color name="ic_bg">#10172B</color>
 </resources>

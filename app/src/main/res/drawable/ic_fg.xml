@@ -1,5 +1,4 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- headset visor joined by one line to a handset -->
-    <path android:fillColor="#141A22" android:pathData="M34,36h40a7,7 0 0 1 7,7v12a7,7 0 0 1 -7,7h-9.5l-4,-5.5a8,8 0 0 0 -13,0l-4,5.5H34a7,7 0 0 1 -7,-7V43a7,7 0 0 1 7,-7z"/>
-    <path android:strokeColor="#141A22" android:strokeWidth="6" android:strokeLineCap="round" android:pathData="M34,74h40"/>
+    <!-- a person in a call, wearing a headset -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.72" android:scaleY="0.72"><path android:pathData="M54,8a46,46 0 1 1 0,92a46,46 0 1 1 0,-92z" android:fillColor="#386F96FF"/><path android:pathData="M54,13.5a40.5,40.5 0 1 1 0,81.0a40.5,40.5 0 1 1 0,-81.0z" android:strokeColor="#63E6B1" android:strokeWidth="3.6"/><path android:pathData="M54,20a34,34 0 1 1 0,68a34,34 0 1 1 0,-68z" android:fillColor="#6F96FF"/><path android:pathData="M39,43.5h30a6,6 0 0 1 6,6v9a6,6 0 0 1 -6,6h-6.6l-3.6,-4.6a6.2,6.2 0 0 0 -9.6,0l-3.6,4.600h-6.6a6,6 0 0 1 -6,-6v-9a6,6 0 0 1 6,-6z" android:fillColor="#071642"/></group>
 </vector>

@@ -9,7 +9,9 @@ Free calls, chats and screen sharing between Meta Quest 3 and 3S headsets, while
 - **Calls:** ring a friend or a whole group, with up to 8 people talking at once. Everyone is a circle with their letter and a ring that moves with their voice
 - **Screen sharing:** show your game with its sound, in Smooth (720p), Balanced (900p) or Sharp (1080p)
 - **Chats:** text one friend or a group of up to 50
-- **Friends:** add people by username. Only people you accept can text or call you
+- **Friends:** add people by username, see which game they're in and press Join to open the same one. Only people you accept can text or call you
+- **Small window:** a compact version to leave open next to your game, with mute, share and leave
+- **Profile pictures:** from your files or the headset's camera
 - **Accounts:** a username and password, with a recovery code. Google and Microsoft sign-in show up when the server has them switched on
 - **iPhone Connection (beta):** texts, notifications and FaceTime from a paired iPhone, over Bluetooth
 
@@ -24,6 +26,9 @@ Turn on Developer Mode on the headset, then get `QuestLine.apk` from the [downlo
 - Pop-ups over games use Meta's Horizon Platform SDK, which needs a Meta app ID. Without one, QuestLine falls back to normal Android notifications, and Quest often keeps those in the tray.
 - In the iPhone part, regular phone calls ring in the headset but their sound stays on the iPhone.
 
+- Two versions come from the same code. `full` is the one on the website. `store` leaves out everything the Meta Horizon Store doesn't allow: the iPhone part, usage access and overlay access.
+- To show your game by itself, QuestLine needs Usage access. Without it, only games started from its Games page show.
+
 ## Run your own server
 
 The server is a [Supabase](https://supabase.com) project. Everything it needs is in [`backend`](backend).
@@ -32,10 +37,12 @@ The server is a [Supabase](https://supabase.com) project. Everything it needs is
 2. `supabase functions deploy account --no-verify-jwt`
 3. Put the project's address and its public (anon) key in `docs/server.json`. The app reads that file when it starts.
 
+4. Pictures go in a storage bucket named `faces`, which the migrations create.
+
 `backend/test.mjs` checks accounts, friends, groups, calls and limits against a local copy started with `supabase start`.
 
 ## Build
 
-Android SDK 34 and JDK 17: `gradle assembleRelease`. Tests: `gradle testReleaseUnitTest`.
+Android SDK 34 and JDK 17: `gradle assembleFullRelease` or `gradle assembleStoreRelease`. Tests: `gradle testFullReleaseUnitTest`.
 
 Not made or endorsed by Apple or Meta.

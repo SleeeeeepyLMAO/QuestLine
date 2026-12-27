@@ -20,6 +20,10 @@ import kotlinx.serialization.json.Json
     val quiet: Boolean = false,
     /** Which [app.questline.talk.Quality] to share the screen with. */
     val quality: Int = 1, val tint: Int = 0,
+    /** Friends can see which game you have open. */
+    val showGame: Boolean = true,
+    /** Tells you when a friend starts a game. */
+    val gamePopups: Boolean = false,
     /** Accepting a call moves it to FaceTime in the headset, where the mic and speakers work. */
     val inVr: Boolean = true,
     /** Sharper picture while sharing, at the cost of smoothness. */

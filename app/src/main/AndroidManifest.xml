@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
@@ -17,6 +17,20 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- A library brings these along by accident. QuestLine doesn't need them, and Meta's store refuses the first one. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- Which game is open. Only you can grant it, on Android's own page. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- Profile pictures. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="horizonos.permission.HEADSET_CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="com.oculus.intent.category.VR" /></intent>
+    </queries>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="oculus.software.handtracking" android:required="false" />
 
@@ -40,6 +54,10 @@
                 <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="questline" />
             </intent-filter>
+        </activity>
+        <activity android:name=".MiniActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity="app.questline.mini" android:resizeableActivity="true" android:label="QuestLine in game"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode">
+            <layout android:defaultWidth="420dp" android:defaultHeight="600dp" android:minWidth="360dp" android:minHeight="500dp" />
         </activity>
         <activity android:name=".PopActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTask" android:taskAffinity="app.questline.pop" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode">

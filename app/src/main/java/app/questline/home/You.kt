@@ -55,7 +55,8 @@ fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: (
     if (me != null) Block("Profile") {
         var name by remember(me.name) { mutableStateOf(me.name) }; var user by remember(me.username) { mutableStateOf(me.username) }; val nameWait = me.nameFree?.takeIf { ms(it) > now }; val userWait = me.usernameFree?.takeIf { ms(it) > now }
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            Disc(me.person.copy(name = name.ifBlank { me.name }), 120.dp, Modifier.padding(6.dp), loud = { 0.15f })
+            var photo by remember { mutableStateOf(false) }; if (photo) androidx.compose.ui.window.Dialog({ photo = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { PhotoSheet(me.photo) { photo = false } }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { Disc(me.person.copy(name = name.ifBlank { me.name }), 132.dp, Modifier.padding(6.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { photo = true }); Spacer(Modifier.height(12.dp)); Soft(if (me.photo == null) "Add picture" else "Change picture", icon = Icons.Rounded.PhotoCamera) { photo = true } }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Field(name, "Display name", { name = it }, Modifier.weight(1f), max = 32); if (name.isNotBlank() && name.trim() != me.name) { Spacer(Modifier.width(12.dp)); Big("Save", enabled = nameWait == null) { run("Display name changed.") { Api.rpc("rename_me") { put("name", name.trim()) } } } } }
                 Text(if (nameWait != null) "You can change this again on ${day(nameWait)}." else "You can change this every 7 days.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
@@ -77,6 +78,11 @@ fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: (
             Soft(if (wait > 0) "Pop-up in $wait" else "Send a test in 10 seconds", icon = Icons.Rounded.NotificationsActive, enabled = wait == 0) { val app = c.applicationContext; android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Pop.test(app) }, 10_000); scope.launch { for (i in 10 downTo 1) { wait = i; delay(1000) }; wait = 0 } }
             Text(if (wait > 0) "Open a game and wait for it." else "Meta's pop-ups: $meta", style = ty.bodyMedium, color = C.Muted) }
     }
+    Block("Games") {
+        Toggle("Show friends what I'm playing", "Only friends see it, and only while the headset is on.", s.showGame) { Prefs.set { copy(showGame = it) }; Games.changed() }
+        Toggle("Tell me when a friend starts a game", null, s.gamePopups, !s.quiet) { Prefs.set { copy(gamePopups = it) } }
+        if (!BuildConfig.STORE) Toggle("Notice games by itself", if (Games.allowed(c)) "On. You can switch it off in Android's Usage access page." else "Needs Usage access. Without it, only games started from the Games page show.", Games.allowed(c)) { Games.askAccess(c) }
+    }
     Block("Screen sharing") {
         Quality.entries.forEachIndexed { i, q -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).selectable(i == s.quality, role = Role.RadioButton) { Prefs.set { copy(quality = i) } }.heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(i == s.quality, null, colors = RadioButtonDefaults.colors(selectedColor = C.Line, unselectedColor = C.Muted)); Spacer(Modifier.width(14.dp)); Column { Text(q.label, style = ty.titleMedium); Text(when (q) { Quality.Smooth -> "720p, up to 72 pictures a second. Best for fast games."; Quality.Balanced -> "900p, about 36 a second."; Quality.Sharp -> "1080p, about 36 a second. Needs strong Wi-Fi." }, style = ty.bodyMedium, color = C.Muted) } } }
     }
@@ -93,7 +99,7 @@ fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: (
             Soft("New recovery code", icon = Icons.Rounded.Key) { scope.launch { said = Social.attempt(false) { code = Api.newCode() } } }; Soft("Sign out", icon = Icons.Rounded.Logout) { scope.launch { Api.signOut() } }; Soft(if (report) "Hide report" else "Connection report", icon = Icons.Rounded.Troubleshoot) { report = !report }
             if (!bye) Soft("Delete account", icon = Icons.Rounded.Delete) { bye = true } else { Big("Delete everything for good", C.End) { run("Account deleted.") { Api.deleteAccount() } }; Soft("Keep it") { bye = false } } }
         if (report) { val up by Line.up.collectAsState(); val meta by Pop.meta.collectAsState(); val phone by Phone.ui.collectAsState(); val lines = phone.log
-            Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Bg).padding(18.dp)) { Text("Server: ${if (up) "connected" else "not connected"}\nMeta pop-ups: $meta\nAndroid pop-ups: ${Alerts.state(c)}\nVibration motors: ${Buzz.count(c)}\nHorizon OS / Android: ${android.os.Build.DISPLAY}, ${android.os.Build.VERSION.SDK_INT}\n\n" + lines.takeLast(16).joinToString("\n"), style = ty.bodySmall) } }
-        Spacer(Modifier.height(14.dp)); Text("QuestLine ${BuildConfig.VERSION_NAME}. Calls go straight between headsets. Messages are stored on QuestLine's server so they reach every group member.", style = ty.bodyMedium, color = C.Muted)
+            Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Bg).padding(18.dp)) { Text("Server: ${if (up) "connected" else "not connected"}\nMeta pop-ups: $meta\nAndroid pop-ups: ${Alerts.state(c)}\nVibration motors: ${Buzz.count(c)}\nGames found: ${Games.mine.value.size}, open: ${Games.now.value?.name ?: "none"}, usage access: ${Games.allowed(c)}\nHorizon OS / Android: ${android.os.Build.DISPLAY}, ${android.os.Build.VERSION.SDK_INT}\n\n" + lines.takeLast(16).joinToString("\n"), style = ty.bodySmall) } }
+        Spacer(Modifier.height(14.dp)); Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { Page("Help", "support"); Page("Rules", "terms"); Page("Privacy", "privacy") }; Spacer(Modifier.height(6.dp)); Text("QuestLine ${BuildConfig.VERSION_NAME}. Calls go straight between headsets. Messages are stored on QuestLine's server so they reach every group member.", style = ty.bodyMedium, color = C.Muted)
     }
 }

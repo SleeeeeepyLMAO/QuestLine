@@ -21,7 +21,8 @@ class LinkService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "questline:call").apply { acquire(6 * 60 * 60 * 1000L) }
+        // The store version isn't allowed one, and the running call keeps the headset awake there.
+        lock = runCatching { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "questline:call").apply { acquire(6 * 60 * 60 * 1000L) } }.getOrNull()
         // Keeps Wi-Fi from napping between packets, which sounds and looks like stutter.
         @Suppress("DEPRECATION") runCatching { wifi = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "questline:call").apply { setReferenceCounted(false); acquire() } }
     }

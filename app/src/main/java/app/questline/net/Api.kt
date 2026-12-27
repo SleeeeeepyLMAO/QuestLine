@@ -2,6 +2,7 @@ package app.questline.net
 
 import android.util.Base64
 import app.questline.bt.Phone
+import app.questline.social.Social
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -62,6 +63,12 @@ object Api {
         val text = post("/rest/v1/rpc/$name", buildJsonObject(args), token())
         return if (text.isBlank()) JsonNull else json.parseToJsonElement(text)
     }
+
+    /** Puts a small JPEG in your own folder and returns where it is. */
+    suspend fun upload(jpeg: ByteArray): String { val me = Social.me?.id ?: throw Refused("signed_out"); val path = "$me/${java.util.UUID.randomUUID()}.jpg"; val t = token()
+        withContext(Dispatchers.IO) { Server.http.newCall(Request.Builder().url(at.url + "/storage/v1/object/faces/" + path).header("apikey", at.key).header("Authorization", "Bearer $t").header("cache-control", "max-age=31536000").post(jpeg.toRequestBody("image/jpeg".toMediaType())).build()).execute().use { if (!it.isSuccessful) throw Refused("try_again") } }
+        return path }
+    suspend fun removeFile(path: String) { val t = token(); withContext(Dispatchers.IO) { runCatching { Server.http.newCall(Request.Builder().url(at.url + "/storage/v1/object/faces/" + path).header("apikey", at.key).header("Authorization", "Bearer $t").delete().build()).execute().close() } } }
 
     suspend fun get(path: String): String = post(path, null, token(), "GET")
 

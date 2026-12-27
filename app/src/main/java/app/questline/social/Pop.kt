@@ -83,10 +83,11 @@ object Pop {
     fun missed(c: Context, k: CallCard) { if (Prefs.now.value.callPopups) show(c, "q_chat", "missed:" + k.chat, R.drawable.ic_call, if (k.isGroup) k.group.orEmpty() else k.caller?.name.orEmpty(), "Missed call", "Open", ActionIcon.Call, "questline://chat/${k.chat}", k.caller) }
     fun friend(c: Context, p: Person, accepted: Boolean) = show(c, "q_people", "friend:" + p.id, R.drawable.ic_bell, p.name, if (accepted) "accepted your friend request" else "@${p.username} wants to be friends", if (accepted) "Open" else "See request", ActionIcon.AddFriend, "questline://friends", p)
     fun added(c: Context, by: Person, name: String, chat: String) = show(c, "q_people", "chat:$chat", R.drawable.ic_text, name, "${by.name} added you to this group", "Open", ActionIcon.Friends, "questline://chat/$chat", by)
+    fun playing(c: Context, p: Person) { if (Prefs.now.value.gamePopups) show(c, "q_people", "game:" + p.id, R.drawable.ic_bell, p.name, "is playing ${p.game?.name}", "Join", ActionIcon.Friends, "questline://join/${p.id}", p, buzz = false) }
     fun test(c: Context) = show(c, "q_chat", "test", R.drawable.ic_bell, "QuestLine", "This is what a pop-up looks like.", "Open", ActionIcon.Check, "questline://settings/test", null)
     fun clear(c: Context, chat: String) = manager(c).cancel("chat:$chat", 20)
 
-    private fun face(p: Person): Bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888).also { b ->
+    private fun face(p: Person): Bitmap = app.questline.net.Pics.ready(p.photo) ?: Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888).also { b ->
         val k = Canvas(b); val h = Hues[p.color.coerceIn(0, Hues.lastIndex)]; val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = h.first.toInt() }; k.drawCircle(96f, 96f, 96f, paint)
         paint.color = h.second.toInt(); paint.textSize = 96f; paint.textAlign = Paint.Align.CENTER; paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); k.drawText(p.letter, 96f, 96f - (paint.descent() + paint.ascent()) / 2, paint)
     }

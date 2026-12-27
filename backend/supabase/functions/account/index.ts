@@ -55,7 +55,12 @@ Deno.serve(async (r) => {
     const me = await ask("/auth/v1/user", undefined, anon, (r.headers.get("authorization") ?? "").replace(/^Bearer /i, ""), "GET");
     if (!me.ok || !me.data?.id) return no("signed_out", 401);
     if (b.action === "new_code") { const code = newCode(); await rpc("account_set_code", { person: me.data.id, code: plain(code) }); return reply({ recovery: code }); }
-    if (b.action === "delete") { const gone = await ask("/auth/v1/admin/users/" + me.data.id, undefined, secret, secret, "DELETE"); return gone.ok ? reply({ ok: true }) : no("try_again"); }
+    if (b.action === "delete") {
+      // Picture files don't go away with the account by themselves.
+      const files = await ask("/storage/v1/object/list/faces", { prefix: me.data.id, limit: 20 });
+      if (files.ok && files.data?.length) await ask("/storage/v1/object/faces", { prefixes: files.data.map((f: any) => me.data.id + "/" + f.name) }, secret, secret, "DELETE");
+      const gone = await ask("/auth/v1/admin/users/" + me.data.id, undefined, secret, secret, "DELETE"); return gone.ok ? reply({ ok: true }) : no("try_again");
+    }
     return no("bad_request");
   } catch (e) { console.error(e); return no("try_again", 500); }
 });

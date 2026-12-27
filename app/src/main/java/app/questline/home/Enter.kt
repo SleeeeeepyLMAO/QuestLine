@@ -85,7 +85,7 @@ fun Welcome(onCode: (String) -> Unit) = Row(Modifier.fillMaxSize().background(C.
             others.forEach { p -> Soft("Continue with " + when (p) { "google" -> "Google"; "azure" -> "Microsoft"; else -> "Discord" }, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.startWith(p)))) }.onFailure { wrong = "The headset's browser didn't open." } } }
         }
         if (!at.ready) { Spacer(Modifier.height(12.dp)); Text("QuestLine's server isn't switched on yet. The iPhone part works without an account.", style = ty.bodyMedium, color = C.Line) }
-        if (new && code == null) { Spacer(Modifier.height(10.dp)); Text("QuestLine is for people 13 and older.", style = ty.bodySmall, color = C.Muted) }
+        if (new && code == null) { Spacer(Modifier.height(10.dp)); Text("QuestLine is for people 13 and older. By making an account you agree to the rules.", style = ty.bodySmall, color = C.Muted); Row { Page("Rules", "terms"); Spacer(Modifier.width(18.dp)); Page("Privacy", "privacy") } }
     }
 }
 
@@ -108,8 +108,7 @@ fun CodeScreen(code: String, onDone: () -> Unit) = Box(Modifier.fillMaxSize().ba
 
 @Composable
 fun Swatches(on: Int, onPick: (Int) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Hues.indices.forEach { i ->
-    val names = listOf("Amber", "Mint", "Sky", "Violet", "Coral", "Pink", "Lime", "Sand")
-    Box(Modifier.size(48.dp).clip(CircleShape).then(if (i == on) Modifier.border(3.dp, C.Text, CircleShape) else Modifier).padding(6.dp).clip(CircleShape).background(hue(i)).selectable(i == on, role = Role.RadioButton) { onPick(i) }.semantics { contentDescription = names[i] }) } }
+    Box(Modifier.size(48.dp).clip(CircleShape).then(if (i == on) Modifier.border(3.dp, C.Text, CircleShape) else Modifier).padding(6.dp).clip(CircleShape).background(hue(i)).selectable(i == on, role = Role.RadioButton) { onPick(i) }.semantics { contentDescription = HueNames[i] }) } }
 
 /** For people who came in with Google or Microsoft and have no username yet. */
 @Composable
@@ -142,3 +141,7 @@ fun FinishProfile(onDone: () -> Unit) = Box(Modifier.fillMaxSize().background(C.
         }
     }
 }
+
+/** A page on QuestLine's site, in the headset's browser. */
+@Composable
+fun Page(text: String, page: String) { val c = LocalContext.current; Text(text, style = ty.bodyMedium, color = C.Line, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://sleeeeeepylmao.github.io/QuestLine/docs/$page.html"))) } }.padding(vertical = 8.dp)) }

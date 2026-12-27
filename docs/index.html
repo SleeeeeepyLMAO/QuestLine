@@ -4,98 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuestLine: call your friends in VR</title>
-<meta name="description" content="Free calls, group chats and screen sharing between Meta Quest 3 and 3S headsets, while you play.">
-<meta property="og:title" content="QuestLine">
-<meta property="og:description" content="Calls, chats and screen sharing between Quests, while you play.">
+<meta name="description" content="Free calls, group chats and screen sharing between Meta Quest headsets, while you play.">
+<meta property="og:title" content="QuestLine: call your friends in VR">
+<meta property="og:description" content="Free calls, group chats and screen sharing between Meta Quest headsets, while you play.">
 <meta property="og:image" content="https://sleeeeeepylmao.github.io/QuestLine/docs/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#141a22">
+<meta name="theme-color" content="#0b0f1c">
 <link rel="icon" href="icon.svg">
-<style>
-@font-face{font-family:Lexend;src:url(lexend.woff2) format("woff2");font-weight:300 700;font-display:swap}
-*{box-sizing:border-box;min-width:0}
-:root{color-scheme:dark;--bg:#141a22;--card:#1e2631;--up:#2b3543;--text:#f2f4f7;--dim:#b0bac7;--line:#ffd166}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:400 18px/1.6 Lexend,system-ui,sans-serif;overflow-x:hidden}
-main,footer{width:min(1120px,100% - 40px);margin-inline:auto}
-h1,h2,h3,p{margin:0;text-wrap:pretty}
-h1{font-size:clamp(40px,6.6vw,76px);line-height:1.06;font-weight:600;letter-spacing:-.025em;max-width:13ch;text-wrap:balance}
-h2{font-size:clamp(28px,3.6vw,40px);line-height:1.15;font-weight:600;letter-spacing:-.015em}
-h3{font-size:21px;line-height:1.3;font-weight:600}
-.dim{color:var(--dim)}
-.brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:20px;padding:28px 0 clamp(48px,9vh,104px)}
-.brand img{width:40px;height:40px;border-radius:11px}
-.lead{font-size:clamp(19px,2vw,22px);color:var(--dim);max-width:34ch;margin:22px 0 34px}
-.get{display:inline-block;padding:20px 38px;border-radius:18px;background:var(--line);color:var(--bg);font-weight:600;font-size:21px;text-decoration:none;transition:transform .18s cubic-bezier(.3,1.4,.6,1),background .15s}
-.get:hover{transform:scale(1.03);background:#ffdf94}.get:active{transform:scale(.97)}
-a:focus-visible{outline:3px solid var(--text);outline-offset:4px}
-#soon{margin-top:16px;max-width:44ch;padding:14px 18px;border-radius:14px;background:var(--card);color:var(--line);font-size:16px}
-#info,.alt{margin-top:14px;font-size:15px}.alt{margin-top:4px}.alt a{color:var(--text);display:inline-block;padding:10px 0}
-.shot{display:block;width:100%;height:auto;border-radius:clamp(14px,2.4vw,28px) clamp(14px,2.4vw,28px) 0 0;-webkit-mask:linear-gradient(#000 72%,transparent);mask:linear-gradient(#000 72%,transparent);margin-top:clamp(44px,7vh,76px);background:var(--card)}
-section{margin-top:clamp(72px,12vh,128px)}
-.pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,5vw,64px);align-items:center;margin-top:clamp(56px,9vh,96px)}
-.pair p{margin-top:12px}
-.pair img{display:block;box-shadow:0 0 0 1px var(--up);width:100%;height:auto;border-radius:22px}
-.pair:nth-child(even){grid-template-columns:minmax(0,7fr) minmax(0,5fr)}.pair:nth-child(even) div{order:2}
-ol{list-style:none;margin:30px 0 0;padding:0;counter-reset:s;display:grid;gap:14px}
-li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:18px;padding:22px 24px;border-radius:20px;background:var(--card)}
-li:before{content:counter(s);display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--up);color:var(--line);font-weight:600}
-li p{color:var(--dim);margin-top:4px}
-.beta{display:inline-block;vertical-align:middle;padding:3px 10px;border-radius:9px;background:var(--up);color:var(--line);font-size:14px;letter-spacing:.04em}
-.note{border-radius:24px;background:var(--card);padding:clamp(24px,4vw,40px)}
-.note p{margin-top:12px;max-width:66ch}
-footer{margin-top:clamp(72px,12vh,128px);padding:28px 0 44px;color:var(--dim);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 28px}
-footer a{color:var(--text)}
-@media (max-width:760px){.pair,.pair:nth-child(even){grid-template-columns:1fr}.pair:nth-child(even) div{order:0}.get{display:block;text-align:center}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
-</style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
+<nav><div class="w"><a class="brand" href="./"><img src="icon.svg" alt="">QuestLine</a><a href="#features">Features</a><a href="#setup">Set up</a><a href="#questions">Questions</a><a class="get" href="#download">Download</a></div></nav>
 <main>
-<header>
-<div class="brand"><img src="icon.svg" alt="">QuestLine</div>
+<div class="hero w" id="download">
+<div class="top"><div>
 <h1>Call your friends without leaving the game</h1>
 <p class="lead">Free calls, chats and screen sharing between Meta Quest headsets.</p>
 <a class="get" id="get" href="https://sleeeeeepylmao.github.io/QuestLine/docs/QuestLine.apk" download="QuestLine.apk">Download for Quest</a>
-<p class="dim" id="info" role="status">For Quest 3 and 3S. Needs Developer Mode.</p>
-<p id="soon" hidden>Accounts, calls and chats open soon. The server isn't switched on yet, so only iPhone Connection works today.</p>
-<p class="dim alt">Nothing happening? <a href="https://github.com/SleeeeeepyLMAO/QuestLine/raw/main/docs/QuestLine.apk">Download it from GitHub</a></p>
-</header>
-<img class="shot" src="call.webp" width="1280" height="728" alt="A QuestLine call with a friend's game shared on the big screen">
+<p class="small" id="info" role="status">For Quest 3 and 3S. Needs Developer Mode.</p>
+<p id="soon" hidden>Accounts, calls and chats open soon. The server isn't switched on yet.</p>
+<p class="small" style="margin-top:0">Nothing happening? <a href="https://github.com/SleeeeeepyLMAO/QuestLine/raw/main/docs/QuestLine.apk">Download it from GitHub</a></p>
+</div><div class="crowd" aria-hidden="true"><span class="p" style="left:44%;top:45%;width:44%;--c:#6f96ff;--k:#071642;--d:0s;font-size:clamp(54px,6.0vw,102px)"><i></i><b>M</b></span><span class="p" style="left:82%;top:24%;width:28%;--c:#63e6b1;--k:#04331f;--d:-4.4s;font-size:clamp(32px,3.6vw,60px)"><i></i><b>S</b></span><span class="p" style="left:80%;top:72%;width:33%;--c:#ff7f9c;--k:#4a0719;--d:-2.2s;font-size:clamp(38px,4.2vw,72px)"><i></i><b>J</b></span><span class="p" style="left:14%;top:80%;width:24%;--c:#b59aff;--k:#24114f;--d:-5.6s;font-size:clamp(28px,3.1vw,53px)"><i></i><b>K</b></span></div></div>
+<img class="shot" src="call.webp" width="1600" height="940" alt="A QuestLine call with a friend's game shared on the big screen">
+</div>
 
-<section>
-<h2>Made for two headsets, or eight</h2>
-<div>
-<div class="pair"><div><h3>Know who's talking</h3><p class="dim">Everyone is a circle with their letter in their color, and a ring that moves with their voice. No camera, no avatar to set up.</p></div><img src="group.webp" width="1280" height="728" loading="lazy" alt="A group call with a circle for each person"></div>
-<div class="pair"><div><h3>Show them your game</h3><p class="dim">Share what you see, with the game's sound if you like. Pick smooth, balanced or sharp.</p></div><img src="screen.webp" width="1280" height="729" loading="lazy" alt="A shared game next to the people watching it"></div>
-<div class="pair"><div><h3>Chats that keep up</h3><p class="dim">Text one friend, or start a group with up to 50 people and call it with one press.</p></div><img src="chats.webp" width="1280" height="728" loading="lazy" alt="The Chats page with a group open"></div>
-<div class="pair"><div><h3>Add friends by username</h3><p class="dim">Only people you accept can text or call you. Block anyone, any time.</p></div><img src="friends.webp" width="1280" height="728" loading="lazy" alt="The Friends page"></div>
+<section class="w" id="features">
+<h2>Everything between "you on?" and "one more round"</h2>
+<div class="duo">
+<div class="tile a"><div><h3>See what everyone's playing</h3><p>Friends show up with the game they're in. Press Join and the same game opens on your headset.</p></div><img src="friends.webp" width="1600" height="940" loading="lazy" alt="The Friends page, with two friends in a game"></div>
+<div class="tile b blue"><div><h3>Stays open while you play</h3><p>A small window sits next to your game, with mute, share and leave in reach.</p></div><img src="mini.webp" width="840" height="1056" loading="lazy" alt="The small in-game window during a call"></div>
+<div class="tile b"><div><h3>Know who's talking</h3><p>Each person is a circle with a ring that follows their voice. Use a picture, a photo from your headset or your letter.</p></div><img src="group.webp" width="1600" height="940" loading="lazy" alt="A group call with a circle for each person"></div>
+<div class="tile a"><div><h3>Chats that keep up</h3><p>Text one friend, or start a group with up to 50 people and call it with one press. Up to 8 can talk at once.</p></div><img src="chats.webp" width="1600" height="940" loading="lazy" alt="The Chats page with a group open"></div>
 </div>
 </section>
 
-<section class="note">
-<h2>Your iPhone can come too <span class="beta">BETA</span></h2>
-<p class="dim">Pair an iPhone over Bluetooth to read and answer texts, see notifications, and join FaceTime calls from VR. There's nothing to install on the iPhone, and its texts stay on your headset.</p>
-<p class="dim">Some of it doesn't work fully yet. Regular phone calls ring in the headset, but their sound stays on the iPhone.</p>
+<section class="w split">
+<div><h2>Your friends only</h2></div>
+<div class="dim" style="font-size:20px"><p>Nobody can call or text you until you accept them. You can block or report anyone from their profile, hide the game you're in, and delete your account whenever you want.</p><p style="margin-top:16px">Calls go straight between headsets and are encrypted. No ads, no tracking. <a href="privacy.html">What QuestLine keeps</a></p></div>
 </section>
 
-<section>
-<h2>Set it up</h2>
+<section class="w split">
+<div><h2>Your iPhone can come too <span class="beta">BETA</span></h2></div>
+<div class="dim" style="font-size:20px"><p>Pair an iPhone over Bluetooth to read and answer texts, see notifications and join FaceTime calls from VR. There's nothing to install on the iPhone.</p><p style="margin-top:16px">Some of it doesn't work fully yet. Regular phone calls ring in the headset, but their sound stays on the iPhone.</p></div>
+</section>
+
+<section class="w split" id="setup">
+<h2>Ready in three steps</h2>
 <ol>
-<li><div><h3>Install it</h3><p>Turn on Developer Mode, open this page in the headset's browser, then download and open QuestLine.</p></div></li>
-<li><div><h3>Make your account</h3><p>Pick a username and password, then a display name and a color. Save the recovery code it shows you.</p></div></li>
-<li><div><h3>Add a friend</h3><p>Send them this page. Once they have an account, type their username and press Add.</p></div></li>
+<li class="s"><div><h3>Install it</h3><p>Turn on Developer Mode, open this page in the headset's browser, then download and open QuestLine.</p></div></li>
+<li class="s"><div><h3>Make your account</h3><p>Pick a username and password, then a name, a color and a picture. Save the recovery code it shows you.</p></div></li>
+<li class="s"><div><h3>Add a friend</h3><p>Send them this page. Once they have an account, type their username and press Add.</p></div></li>
 </ol>
 </section>
 
+<section class="w split" id="questions">
+<h2>Questions</h2>
+<div>
+<details><summary>What does it cost?</summary><p>Nothing. There are no ads and nothing to buy.</p></details>
+<details><summary>Is it on the Meta Horizon Store?</summary><p>Not yet. For now you install it from this page, which needs Developer Mode on your headset.</p></details>
+<details><summary>Does it work over any game?</summary><p>Calls keep going while you play. Some games take the microphone for themselves. If nobody hears you, start the call first and then open the game.</p></details>
+<details><summary>Does Join put us in the same lobby?</summary><p>It opens the same game. Picking the same room or server still happens inside the game, so tell each other the room code on the call.</p></details>
+<details><summary>Why can't friends see my game?</summary><p>Open Games in QuestLine and turn on Usage access. Without it, only games you start from that page show.</p></details>
+<details><summary>I forgot my password</summary><p>Press "Forgot your password?" on the sign-in screen and use your recovery code. More in <a href="support.html">Help</a>.</p></details>
+</div>
+</section>
+
+<section class="w"><div class="end"><h2>Get your friends on</h2><a class="get" href="#download">Download for Quest</a></div></section>
 </main>
-<footer><span id="ver">QuestLine</span><a href="https://github.com/SleeeeeepyLMAO/QuestLine">Source on GitHub</a><a href="privacy.html">Privacy</a><span>Not made or endorsed by Apple or Meta.</span></footer>
+<footer><div class="w"><span id="ver">QuestLine</span><a href="privacy.html">Privacy</a><a href="terms.html">Rules and terms</a><a href="support.html">Help</a><a href="https://github.com/SleeeeeepyLMAO/QuestLine">Source on GitHub</a><span>QuestLine is independent. It isn't made or endorsed by Meta or Apple.</span></div></footer>
 <script>
 // version.json is rewritten with every release, so the button always gives the newest build.
 fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
   const get = document.getElementById('get');
   get.href = 'https://sleeeeeepylmao.github.io/QuestLine/docs/QuestLine.apk?v=' + encodeURIComponent(v.version); get.download = 'QuestLine-' + v.version + '.apk';
-  document.getElementById('info').textContent = 'Version ' + v.version + ' beta, ' + v.size + '. For Quest 3 and 3S. Needs Developer Mode.';
+  document.getElementById('info').textContent = 'Version ' + v.version + ', ' + v.size + '. For Quest 3 and 3S. Needs Developer Mode.';
   document.getElementById('ver').textContent = 'QuestLine ' + v.version;
 }).catch(() => {});
 fetch('server.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(s => { document.getElementById('soon').hidden = !!s.url; }).catch(() => {});

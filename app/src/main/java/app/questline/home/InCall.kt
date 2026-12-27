@@ -32,7 +32,7 @@ import kotlin.math.sqrt
 
 /** FaceTime's idea with cameras that are always off: a dark room, everyone's circle, and the game when someone shares it. */
 @Composable
-fun InCall(r: RoomState, w: World, onShare: () -> Unit, onBack: () -> Unit) = Column(Modifier.fillMaxSize().background(C.Stage).padding(20.dp)) {
+fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBack: () -> Unit) = Column(Modifier.fillMaxSize().background(C.Stage).glow(C.Line).padding(20.dp)) {
     val loud by Room.loud.collectAsState(); val videos by Room.videos.collectAsState(); val s by Prefs.now.collectAsState(); val me = w.me?.person ?: return@Column
     val now = rememberNow(1000); val shown = r.guests.filter { it.sharing }; var pick by remember { mutableStateOf<String?>(null) }; val star = shown.firstOrNull { it.who.id == pick } ?: shown.firstOrNull()
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -40,11 +40,12 @@ fun InCall(r: RoomState, w: World, onShare: () -> Unit, onBack: () -> Unit) = Co
         Column(Modifier.weight(1f)) { Text(r.title.ifEmpty { "Call" }, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (r.starting) "Calling" else if (r.since == null) if (r.guests.isEmpty()) "Ringing" else "Connecting" else clock((now - r.since).coerceAtLeast(0) / 1000), style = ty.bodyMedium, color = if (r.since == null) C.Line else C.Muted) }
         if (r.picture.isNotEmpty()) Text(r.picture, style = ty.bodySmall, color = C.Muted)
+        Spacer(Modifier.width(14.dp)); Soft("Small window", icon = Icons.Rounded.PictureInPictureAlt, color = C.Surface, onClick = onMini)
     }
     Spacer(Modifier.height(14.dp))
     Box(Modifier.weight(1f).fillMaxWidth()) {
         if (star != null) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Color.Black), contentAlignment = Alignment.Center) { videos[star.who.id]?.let { t -> key(star.who.id, t) { Screen(t) } }; Text("${star.who.name}'s game", style = ty.bodyMedium, modifier = Modifier.align(Alignment.BottomStart).padding(14.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xB30B0F15)).padding(horizontal = 12.dp, vertical = 6.dp)) }
+            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Color.Black), contentAlignment = Alignment.Center) { videos[star.who.id]?.let { t -> key(star.who.id, t) { Shared(t) } }; Text("${star.who.name}'s game", style = ty.bodyMedium, modifier = Modifier.align(Alignment.BottomStart).padding(14.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xB30B0F15)).padding(horizontal = 12.dp, vertical = 6.dp)) }
             Column(Modifier.width(132.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { r.guests.forEach { g -> Seat(g.who, 58.dp, Modifier.fillMaxWidth().height(124.dp).then(if (g.sharing) Modifier.clickable { pick = g.who.id } else Modifier), { loud[g.who.id] ?: 0f }, g.muted, g.live, g.sharing) }; Seat(me, 58.dp, Modifier.fillMaxWidth().height(124.dp), { loud[me.id] ?: 0f }, r.muted, true, r.sharing, true) }
         } else if (r.guests.size <= 1) {
             val g = r.guests.firstOrNull(); val waiting = r.call?.people?.firstOrNull { it.who.id != me.id }?.who ?: w.chats.firstOrNull { it.id == r.chat }?.takeIf { !it.group }?.other(me.id)
@@ -78,7 +79,7 @@ private fun Seat(p: Person, size: Dp, modifier: Modifier, loud: () -> Float, mut
 }
 
 @Composable
-private fun Screen(t: VideoTrack) {
+internal fun Shared(t: VideoTrack) {
     AndroidView({ c -> SurfaceViewRenderer(c).apply { init(Room.egl?.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true); runCatching { t.addSink(this) } } }, Modifier.fillMaxSize(), onRelease = { v -> runCatching { t.removeSink(v) }; v.release() })
 }
 

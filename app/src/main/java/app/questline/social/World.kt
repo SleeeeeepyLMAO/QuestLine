@@ -7,12 +7,14 @@ import java.time.OffsetDateTime
 
 fun ms(s: String?): Long = s?.let { runCatching { OffsetDateTime.parse(it.replace(' ', 'T')).toInstant().toEpochMilli() }.getOrElse { _ -> runCatching { Instant.parse(s).toEpochMilli() }.getOrDefault(0) } } ?: 0
 
-@Serializable data class Person(val id: String, val username: String = "", val name: String = "", val color: Int = 0, val seen: String = "") {
+@Serializable data class Person(val id: String, val username: String = "", val name: String = "", val color: Int = 0, val seen: String = "", val photo: String? = null, val game: Playing? = null) {
     val letter get() = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
     /** The app checks in once a minute while the headset is awake. */
     fun online(now: Long = System.currentTimeMillis()) = now - ms(seen) < 150_000
 }
-@Serializable data class Me(val id: String, val username: String, val name: String, val color: Int = 0, @SerialName("name_free_at") val nameFree: String? = null, @SerialName("username_free_at") val usernameFree: String? = null) { val person get() = Person(id, username, name, color, Instant.now().toString()) }
+/** What a friend has open. [pkg] is the app's own id, the same on every headset. */
+@Serializable data class Playing(val name: String, val pkg: String, val at: String = "")
+@Serializable data class Me(val id: String, val username: String, val name: String, val color: Int = 0, @SerialName("name_free_at") val nameFree: String? = null, @SerialName("username_free_at") val usernameFree: String? = null, val photo: String? = null) { val person get() = Person(id, username, name, color, Instant.now().toString(), photo) }
 @Serializable data class Last(val id: String, val body: String, val at: String, val from: String? = null)
 @Serializable data class Talk(val id: String, val group: Boolean = false, val name: String? = null, val owner: String? = null, val at: String = "", val people: List<Person> = emptyList(), val last: Last? = null, val unread: Int = 0) {
     fun other(me: String?) = people.firstOrNull { it.id != me }

@@ -17,26 +17,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.questline.R
 
-val Accents = listOf(
-    "Signal" to Color(0xFFFFD166), "Mint" to Color(0xFF7FE0B2), "Sky" to Color(0xFF8CC8FF),
-    "Lilac" to Color(0xFFC9B6FF), "Coral" to Color(0xFFFFA48E), "Paper" to Color(0xFFE9E4DA),
-)
-
 /** Everyone has a color: the circle, and the letter on it. */
-val Hues = listOf(0xFFFFD166 to 0xFF3A2A00, 0xFF7FE0B2 to 0xFF06351F, 0xFF8CC8FF to 0xFF07294A, 0xFFC0A8FF to 0xFF26134F, 0xFFFF9F8A to 0xFF4A140A, 0xFFFF9CCB to 0xFF4A0C2B, 0xFFCDE870 to 0xFF2B3500, 0xFFE9DCC3 to 0xFF3A2F1B)
+val Hues = listOf(0xFF6F96FF to 0xFF071642, 0xFF63E6B1 to 0xFF04331F, 0xFF5CD9F5 to 0xFF04303B, 0xFFB59AFF to 0xFF24114F, 0xFFFF7F9C to 0xFF4A0719, 0xFFFF92DA to 0xFF490B38, 0xFFCBEB66 to 0xFF293400, 0xFFD3DCEB to 0xFF1B2638)
+val HueNames = listOf("Blue", "Mint", "Cyan", "Violet", "Rose", "Pink", "Lime", "Silver")
 
 object C {
     /** Behind a call, darker than everything else so the people stand out. */
-    val Stage = Color(0xFF0B0F15)
-    val Bg = Color(0xFF121821)
-    val Surface = Color(0xFF1B2430)
-    val Raised = Color(0xFF293444)
-    val Text = Color(0xFFF2F4F7)
-    val Muted = Color(0xFFB0BAC7)
-    /** The accent, picked in Settings. */
-    var Line by mutableStateOf(Accents[0].second)
-    val Answer = Color(0xFF58C98B)
-    val End = Color(0xFFFF7D74)
+    val Stage = Color(0xFF060912)
+    val Bg = Color(0xFF0B0F1C)
+    val Surface = Color(0xFF151B2E)
+    val Raised = Color(0xFF232C48)
+    val Text = Color(0xFFF3F5FB)
+    val Muted = Color(0xFFABB5CF)
+    /** Your own color. */
+    var Line by mutableStateOf(Color(Hues[0].first))
+    val Answer = Color(0xFF4BD693)
+    val End = Color(0xFFFF6F85)
 }
 
 @OptIn(ExperimentalTextApi::class)

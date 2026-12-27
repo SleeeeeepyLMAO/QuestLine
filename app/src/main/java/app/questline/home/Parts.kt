@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,7 +52,9 @@ fun Disc(p: Person, size: Dp, modifier: Modifier = Modifier, loud: () -> Float =
             drawCircle(c.copy(alpha = 0.45f + 0.5f * v), r * (1.09f + 0.13f * v), style = Stroke(r * (0.035f + 0.035f * v)))
         }
     }.clip(CircleShape).background(if (dim) c.copy(alpha = 0.55f) else c), contentAlignment = Alignment.Center) {
-        Text(p.letter, style = ty.titleMedium.copy(fontSize = (size.value * 0.42f).sp, lineHeight = (size.value * 0.5f).sp), color = ink(p.color))
+        val v by app.questline.net.Pics.version.collectAsState(); val pic = remember(p.photo, v) { app.questline.net.Pics.of(p.photo)?.asImageBitmap() }
+        if (pic != null) Image(pic, null, Modifier.fillMaxSize().graphicsLayer { alpha = if (dim) 0.6f else 1f }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else Text(p.letter, style = ty.titleMedium.copy(fontSize = (size.value * 0.42f).sp, lineHeight = (size.value * 0.5f).sp), color = ink(p.color))
     }
     if (dot != null) Box(Modifier.align(Alignment.BottomEnd).offset(-size * 0.03f, -size * 0.03f).size(maxOf(size * 0.24f, 14.dp)).clip(CircleShape).background(C.Bg), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize(0.68f).clip(CircleShape).background(dot)) }
 }
@@ -102,3 +106,16 @@ fun clock(s: Long) = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60,
 /** Ticks so "5 min ago" stays true while you look at it. */
 @Composable
 fun rememberNow(every: Long = 20_000): Long { var now by remember { mutableLongStateOf(System.currentTimeMillis()) }; LaunchedEffect(every) { while (true) { kotlinx.coroutines.delay(every); now = System.currentTimeMillis() } }; return now }
+
+/** Soft light in your color behind the page. Drawn once, so it costs nothing while you play. */
+fun Modifier.glow(a: Color, b: Color = Color(0xFF3E5BFF)): Modifier = drawBehind {
+    drawRect(Brush.radialGradient(listOf(a.copy(alpha = 0.26f), Color.Transparent), Offset(size.width * 0.86f, -size.height * 0.10f), size.width * 0.62f))
+    drawRect(Brush.radialGradient(listOf(b.copy(alpha = 0.20f), Color.Transparent), Offset(size.width * 0.10f, size.height * 1.08f), size.width * 0.55f))
+}
+
+/** A game's own icon, or a gamepad when it isn't on this headset. */
+@Composable
+fun GameIcon(pkg: String, size: Dp, modifier: Modifier = Modifier) {
+    val all by app.questline.social.Games.mine.collectAsState(); val pic = remember(all, pkg) { all.firstOrNull { it.pkg == pkg }?.icon?.asImageBitmap() }
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(C.Raised), contentAlignment = Alignment.Center) { if (pic != null) Image(pic, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) else Icon(Icons.Rounded.SportsEsports, null, Modifier.size(size * 0.56f), tint = C.Muted) }
+}

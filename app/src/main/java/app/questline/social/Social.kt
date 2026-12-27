@@ -38,7 +38,7 @@ object Social {
 
     fun load(c: Context) {
         if (::context.isInitialized) return
-        context = c.applicationContext; Server.load(context); Api.load()
+        context = c.applicationContext; Server.load(context); Pics.load(context); Api.load()
         if (Api.session.value != null) Server.store.getString("world", null)?.let { s -> runCatching { world.value = json.decodeFromString<World>(s).copy(calls = emptyList()) } }
         scope.launch { Server.refresh(); if (Api.session.value != null) begin() }
         scope.launch { Api.session.collect { s -> if (s == null && (mailbox != null || world.value.me != null)) forget() } }
@@ -48,13 +48,13 @@ object Social {
     /** Signed in: open the line and stay reachable. */
     fun begin() {
         if (Api.session.value == null) return
-        Line.open(); refresh()
+        Line.open(); refresh(); Games.start(context)
         if (ticking == null) ticking = scope.launch { while (isActive) { delay(60_000); refresh() } }
     }
 
     private fun forget() {
         ticking?.cancel(); ticking = null; stopRinging(); Room.hangUp(); mailbox = null; Line.close(); known.value = false
-        world.value = World(); notes.value = emptyMap(); whole.value = emptySet(); Server.store.edit().remove("world").apply(); LineService.stop(context)
+        world.value = World(); notes.value = emptyMap(); whole.value = emptySet(); Server.store.edit().remove("world").apply(); LineService.stop(context); Games.stop()
     }
 
     fun refresh() {
@@ -93,6 +93,7 @@ object Social {
             "friend_accepted" -> { Pop.friend(context, who(), true); refresh() }
             "added" -> { Pop.added(context, json.decodeFromJsonElement(d.getValue("by")), d.getValue("name").jsonPrimitive.content, d.getValue("chat").jsonPrimitive.content); refresh() }
             "call" -> { ring(json.decodeFromJsonElement(d)); refresh() }
+            "playing" -> { val p = who(); val old = world.value.friends.firstOrNull { it.id == p.id }; world.update { w -> w.copy(friends = w.friends.map { if (it.id == p.id) p else it }) }; if (p.game != null && old?.game?.pkg != p.game.pkg) Pop.playing(context, p) }
             "call_people" -> { val c = json.decodeFromJsonElement<CallCard>(d); Room.people(c); world.update { w -> w.copy(calls = w.calls.map { if (it.id == c.id) c else it }) } }
             "call_answered" -> if (ringing.value?.id == d["call"]?.jsonPrimitive?.content) stopRinging()
             "call_ended" -> { val id = d.getValue("call").jsonPrimitive.content; Room.over(id); ringing.value?.takeIf { it.id == id }?.let { c -> stopRinging(); Pop.missed(context, c) }; world.update { w -> w.copy(calls = w.calls.filter { it.id != id }) }; refresh() }
