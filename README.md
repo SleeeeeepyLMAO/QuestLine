@@ -13,7 +13,7 @@ Your iPhone's texts, calls and notifications inside a Meta Quest 3 or 3S. Works 
 
 ## Beta
 
-Call sound stays on the iPhone for now. Quest headsets drop an iPhone's voice link right after it opens, because the only kind an app can ask for uses an older format that newer iPhones refuse. Texting and notifications are new and still being tested on real headsets.
+Call sound stays on the iPhone for now. On a Quest 3, the iPhone's voice link drops right after it opens. The likely reason is that the only kind an app can ask for uses an older format that newer iPhones refuse. Texting and notifications are new and not yet confirmed on a real headset.
 
 ## Install
 
