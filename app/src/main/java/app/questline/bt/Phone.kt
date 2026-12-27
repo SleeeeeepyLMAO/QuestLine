@@ -237,6 +237,10 @@ object Phone {
     private fun closeVoice() { val v = voice ?: return; voice = null; v.close(); voiceDown() }
 
     /** The iPhone's notification says which app is ringing. Plain call controls don't. */
+    /** Who is calling, as an address a text can reach. FaceTime sometimes only gives a name. */
+    fun caller(u: Ui = ui.value) = u.call.number.ifEmpty { u.face?.name?.let(Texts::resolve).orEmpty() }
+    fun canVr(u: Ui = ui.value) = Prefs.now.value.faceTime.isNotEmpty() && Texts.ui.value.ready && caller(u).isNotEmpty()
+
     fun ringingIs(face: Face) { ui.update { it.copy(face = face) }; if (ui.value.call.phase == Phase.Incoming) Alerts.call(context, ui.value.call) }
 
     fun answer() { handsFree?.answer() }

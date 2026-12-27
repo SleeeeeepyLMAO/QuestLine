@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -70,9 +71,20 @@ fun Round(label: String, icon: ImageVector, color: Color = C.Raised, tint: Color
     }
 
 @Composable
-fun Face(name: String, size: Dp = 46.dp, modifier: Modifier = Modifier) = Box(modifier.size(size).clip(CircleShape).background(lerp(C.Raised, C.Line, 0.14f)), contentAlignment = Alignment.Center) {
+fun Face(name: String, size: Dp = 46.dp, modifier: Modifier = Modifier, address: String = "") = Box(modifier.size(size).clip(CircleShape).background(lerp(C.Raised, C.Line, 0.14f)), contentAlignment = Alignment.Center) {
+    val v by app.questline.bt.Faces.version.collectAsState()
+    val photo = remember(address, v) { app.questline.bt.Faces.of(address)?.asImageBitmap() }
+    if (photo != null) { androidx.compose.foundation.Image(photo, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop); return@Box }
     val first = name.firstOrNull { it.isLetter() }?.uppercase() ?: "#"
     Text(first, style = ty.titleMedium.copy(fontSize = (size.value * 0.4f).sp, lineHeight = (size.value * 0.5f).sp), color = C.Line)
+}
+
+/** One face for a person, two overlapping ones for a group. */
+@Composable
+fun ChatFace(c: app.questline.bt.Chat, size: Dp = 46.dp) = if (!c.group) Face(c.name, size, address = c.address) else Box(Modifier.size(size)) {
+    val a = c.members.getOrNull(0); val b = c.members.getOrNull(1)
+    Face(a?.name ?: c.name, size * 0.62f, Modifier.align(Alignment.TopEnd), a?.address.orEmpty())
+    if (b != null) Box(Modifier.align(Alignment.BottomStart).size(size * 0.64f).clip(CircleShape).background(C.Bg), contentAlignment = Alignment.Center) { Face(b.name, size * 0.58f, address = b.address) }
 }
 
 /** Rings spreading from a caller, only while something is really happening. */

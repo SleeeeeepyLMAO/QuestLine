@@ -17,6 +17,7 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.questline.bt.Phone
+import app.questline.bt.Prefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
 
@@ -54,7 +55,7 @@ object FaceTime {
         WebViewCompat.addWebMessageListener(v, "questline", origins) { _, message, _, main, reply: JavaScriptReplyProxy ->
             if (main) runCatching { val m = JSONObject(message.data ?: "{}"); Link.fromPage(m.getString("type"), m.getJSONObject("payload")) { t -> v.post { runCatching { reply.postMessage(t) } } } }
         }
-        val script = app.assets.open("facetime.js").bufferedReader().use { it.readText() }
+        val script = app.assets.open("facetime.js").bufferedReader().use { it.readText() }.replace("'__NAME__'", JSONObject.quote(Prefs.now.value.name.trim()))
         if (early) WebViewCompat.addDocumentStartJavaScript(v, script, origins)
         v.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(r: PermissionRequest) { if (r.origin.host == Uri.parse(home).host && PermissionRequest.RESOURCE_AUDIO_CAPTURE in r.resources) r.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else r.deny() }

@@ -18,6 +18,15 @@ import kotlinx.serialization.json.Json
     val appPopups: Boolean = true,
     val hideWords: Boolean = false,
     val quiet: Boolean = false,
+    /** Accepting a call moves it to FaceTime in the headset, where the mic and speakers work. */
+    val inVr: Boolean = true,
+    /** Sharper picture while sharing, at the cost of smoothness. */
+    val sharp: Boolean = false,
+    val buzz: Boolean = true,
+    /** Also shows a short system message, for headsets that hide pop-ups from sideloaded apps. */
+    val backup: Boolean = true,
+    /** Also opens a small QuestLine window. */
+    val window: Boolean = false,
     val ring: Boolean = true,
     val ringVolume: Int = 7,
     val quick: List<String> = listOf("Yes", "No", "On my way", "I'm in VR, one minute", "Call you later"),

@@ -7,8 +7,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.IBinder
 import app.questline.MainActivity
+import app.questline.PopActivity
 import app.questline.R
 import app.questline.proto.CallState
 import app.questline.proto.Phase
@@ -40,13 +42,14 @@ class PhoneService : Service() {
 object Alerts {
     private fun manager(c: Context) = c.getSystemService(NotificationManager::class.java)
     private val set get() = Prefs.now.value
+    private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
-    fun channels(c: Context) = manager(c).createNotificationChannels(listOf(
-        NotificationChannel("link", "Phone connection", NotificationManager.IMPORTANCE_LOW),
-        NotificationChannel("calls", "Incoming calls", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) },
-        NotificationChannel("texts", "Texts", NotificationManager.IMPORTANCE_HIGH),
-        NotificationChannel("apps", "Other iPhone notifications", NotificationManager.IMPORTANCE_HIGH),
-    ))
+    /** Fresh names, because a channel made while pop-ups were blocked can stay quiet for good. */
+    fun channels(c: Context) = manager(c).run {
+        listOf("calls", "texts", "apps").forEach(::deleteNotificationChannel)
+        createNotificationChannels(listOf(NotificationChannel("link", "Phone connection", NotificationManager.IMPORTANCE_LOW), loud("calls2", "Incoming calls").apply { setSound(null, null) }, loud("texts2", "Texts"), loud("apps2", "Other iPhone notifications")))
+    }
+    private fun loud(id: String, name: String) = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true); setShowBadge(true); lockscreenVisibility = Notification.VISIBILITY_PUBLIC }
 
     fun open(c: Context, chat: String?, tab: String? = null): PendingIntent = PendingIntent.getActivity(c, (chat + tab).hashCode(),
         Intent(c, MainActivity::class.java).apply { chat?.let { putExtra("chat", it) }; tab?.let { putExtra("tab", it) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -54,47 +57,68 @@ object Alerts {
     private fun join(c: Context, url: String): PendingIntent = PendingIntent.getActivity(c, url.hashCode(), Intent(c, MainActivity::class.java).putExtra("facetime", url), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     fun service(c: Context, s: Class<*>, a: String): PendingIntent = PendingIntent.getService(c, a.hashCode(), Intent(c, s).setAction(a), PendingIntent.FLAG_IMMUTABLE)
-    private fun action(c: Context, a: String, label: String) = Notification.Action.Builder(null, label, service(c, PhoneService::class.java, a)).build()
+    private fun action(c: Context, icon: Int, label: String, go: PendingIntent) = Notification.Action.Builder(Icon.createWithResource(c, icon), label, go).build()
 
     /** Android hides every pop-up from an app until you allow it. */
     fun allowed(c: Context) = manager(c).areNotificationsEnabled()
+    fun canWindow(c: Context) = android.provider.Settings.canDrawOverlays(c)
 
-    fun joined(c: Context, who: String) { channels(c); manager(c).notify(7, note(c, "texts", R.drawable.ic_call, who.ifEmpty { "Your guest" } + " joined", "Your headset mic is on").setContentIntent(open(c, null, "Calls")).setTimeoutAfter(8000).build()) }
-    fun test(c: Context) { channels(c); manager(c).notify(8, note(c, "texts", R.drawable.ic_bell, "Pop-ups work", "Calls, texts and notifications will look like this.").setContentIntent(open(c, null, "Settings")).build()) }
+    /** Why a pop-up might stay hidden, for the connection report. */
+    fun state(c: Context): String {
+        val m = manager(c)
+        if (!m.areNotificationsEnabled()) return "blocked"
+        if (m.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return "Do Not Disturb is on"
+        return if ((m.getNotificationChannel("texts2")?.importance ?: 4) < NotificationManager.IMPORTANCE_HIGH) "turned down in Quest settings" else "allowed"
+    }
+
+    fun joined(c: Context, who: String) = show(c, null, 7, note(c, "texts2", R.drawable.ic_call, who.ifEmpty { "Your guest" } + " joined", "Your headset mic is on").setContentIntent(open(c, null, "Calls")).setTimeoutAfter(8000), "Calls")
+    fun test(c: Context) {
+        show(c, "test" + System.currentTimeMillis(), 8, note(c, "texts2", R.drawable.ic_bell, "QuestLine test", "Calls, texts and notifications will look like this.").setContentIntent(open(c, null, "Settings")).setTimeoutAfter(20_000), "Settings")
+        main.postDelayed({ Phone.log("Test pop-up: ${if (manager(c).activeNotifications.any { it.id == 8 }) "in the Quest's notification tray" else "not accepted by the Quest"}, pop-ups ${state(c)}, ${Buzz.count(c)} vibration motors") }, 1500)
+    }
 
     private fun note(c: Context, channel: String, icon: Int, title: String, text: String) =
         Notification.Builder(c, channel).setSmallIcon(icon).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setShowWhen(true).setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setColor(0xFFF2C14E.toInt()).apply { @Suppress("DEPRECATION") setPriority(Notification.PRIORITY_HIGH) }
+
+    /** Each pop-up is its own group. Otherwise Android folds four of them into one silent bundle. */
+    private fun show(c: Context, tag: String?, id: Int, b: Notification.Builder, tab: String, chat: String? = null, buzz: Boolean = true) {
+        channels(c)
+        val n = b.setGroup("$tag$id").build()
+        manager(c).notify(tag, id, n)
+        if (buzz) Buzz.once(c)
+        val title = n.extras.getCharSequence(Notification.EXTRA_TITLE).toString(); val text = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        if (set.backup && !Screen.visible) main.post { runCatching { android.widget.Toast.makeText(c, "$title\n${text.take(120)}", android.widget.Toast.LENGTH_LONG).show() } }
+        if (set.window && canWindow(c) && !Screen.visible) main.post { runCatching { c.startActivity(PopActivity.intent(c, title, text, tab, chat, id == 2)) }.onFailure { Phone.log("Pop-up window: ${it.message}") } }
+    }
 
     fun call(c: Context, s: CallState) {
-        channels(c)
-        if (s.phase != Phase.Incoming) { manager(c).cancel(2); return }
+        if (s.phase != Phase.Incoming) { manager(c).cancel(2); Buzz.stop(); PopActivity.close(); return }
         if (!set.callPopups || set.quiet) return
+        Buzz.ring(c)
         val face = Phone.ui.value.face
-        manager(c).notify(2, note(c, "calls", if (face != null) R.drawable.ic_video else R.drawable.ic_call, Texts.nameFor(s.number) ?: face?.name?.ifEmpty { null } ?: s.name.ifEmpty { s.number }.ifEmpty { "Incoming call" }, if (face == null) "Calling your iPhone" else if (face.video) "FaceTime video" else "FaceTime audio")
-            .setCategory(Notification.CATEGORY_CALL).setContentIntent(open(c, null, "Calls")).setAutoCancel(false)
-            .addAction(action(c, "decline", "Decline")).addAction(action(c, "answer", "Answer")).setOnlyAlertOnce(true).build())
+        show(c, null, 2, note(c, "calls2", if (face != null) R.drawable.ic_video else R.drawable.ic_call, Texts.nameFor(s.number) ?: face?.name?.ifEmpty { null } ?: s.name.ifEmpty { s.number }.ifEmpty { "Incoming call" }, if (face == null) "Calling your iPhone" else if (face.video) "FaceTime video" else "FaceTime audio")
+            .setCategory(Notification.CATEGORY_CALL).setContentIntent(open(c, null, "Calls")).setAutoCancel(false).setOngoing(true).apply { Faces.round(s.number)?.let(::setLargeIcon) }
+            .addAction(action(c, R.drawable.ic_call, "Decline", service(c, PhoneService::class.java, "decline"))).addAction(action(c, R.drawable.ic_call, "Answer", if (set.inVr && Phone.canVr()) PendingIntent.getActivity(c, 77, Intent(c, MainActivity::class.java).putExtra("accept", true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) else service(c, PhoneService::class.java, "answer"))), "Calls", buzz = false)
     }
 
     fun missed(c: Context, p: Past) {
         if (!set.callPopups || set.quiet) return
-        channels(c)
-        manager(c).notify("missed" + p.number, 4, note(c, "texts", R.drawable.ic_call, Texts.nameFor(p.number) ?: p.number.ifEmpty { "Unknown number" }, "Missed call").setContentIntent(open(c, null, "Calls")).build())
+        show(c, "missed" + p.number, 4, note(c, "texts2", R.drawable.ic_call, Texts.nameFor(p.number) ?: p.number.ifEmpty { "Unknown number" }, "Missed call").setContentIntent(open(c, null, "Calls")), "Calls")
     }
 
-    fun text(c: Context, chat: Chat, text: String) {
+    fun text(c: Context, chat: Chat, text: String, from: String = chat.address) {
         if (!set.textPopups || set.quiet) return
-        channels(c)
         val face = app.questline.call.FaceTime.find(text)
-        manager(c).notify(chat.key, 3, note(c, "texts", R.drawable.ic_text, chat.title, if (face != null) "Wants to FaceTime" else if (set.hideWords) "New text" else text).setCategory(Notification.CATEGORY_MESSAGE)
-            .setContentIntent(open(c, chat.key)).addAction(Notification.Action.Builder(null, "Reply", open(c, chat.key)).build())
-            .apply { face?.let { addAction(Notification.Action.Builder(null, "Join", join(c, it)).build()) } }.build())
+        show(c, chat.key, 3, note(c, "texts2", R.drawable.ic_text, chat.title, if (face != null) "Wants to FaceTime" else if (set.hideWords) "New text" else text).setCategory(Notification.CATEGORY_MESSAGE)
+            .apply { Faces.round(from)?.let(::setLargeIcon) }.setContentIntent(open(c, chat.key)).addAction(action(c, R.drawable.ic_text, "Reply", open(c, chat.key)))
+            .apply { face?.let { addAction(action(c, R.drawable.ic_video, "Join", join(c, it))) } }, "Messages", chat.key)
     }
 
     fun notice(c: Context, n: Notice) {
         if (!set.appPopups || set.quiet || n.app in set.muted) return
-        channels(c)
         val title = if (n.title.isEmpty() || n.title == n.appName) n.appName else "${n.appName}: ${n.title}"
-        manager(c).notify("n" + n.uid, 5, note(c, "apps", R.drawable.ic_bell, if (set.hideWords) n.appName else title, if (set.hideWords) "New notification" else n.text).setContentIntent(open(c, null, "Notifications")).build())
+        show(c, "n" + n.uid, 5, note(c, "apps2", R.drawable.ic_bell, if (set.hideWords) n.appName else title, if (set.hideWords) "New notification" else n.text).setContentIntent(open(c, null, "Notifications")), "Notifications")
     }
 
     fun clear(c: Context, chat: String) = manager(c).cancel(chat, 3)

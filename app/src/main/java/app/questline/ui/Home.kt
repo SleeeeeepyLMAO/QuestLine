@@ -28,9 +28,9 @@ import app.questline.call.Stage
 import app.questline.proto.Phase
 
 /** Things only the activity can open. */
-class Doors(val share: () -> Unit, val popups: () -> Unit)
+class Doors(val window: () -> Unit = {}, val share: () -> Unit, val popups: () -> Unit)
 
-enum class Tab(val icon: ImageVector) { Messages(Icons.Rounded.ChatBubble), Calls(Icons.Rounded.Call), Notifications(Icons.Rounded.Notifications), Settings(Icons.Rounded.Settings) }
+enum class Tab(val icon: ImageVector) { Messages(Icons.Rounded.ChatBubble), Calls(Icons.Rounded.Call), Contacts(Icons.Rounded.Group), Notifications(Icons.Rounded.Notifications), Settings(Icons.Rounded.Settings) }
 
 @Composable
 fun Permission(onAsk: () -> Unit, onSettings: () -> Unit) = Surface(Modifier.fillMaxSize(), color = C.Bg) {
@@ -73,6 +73,7 @@ fun Home(u: Ui, t: Inbox, f: Feed, past: List<Past>, since: Long?, s: Settings, 
             when (x) {
                 Tab.Messages -> if (t.chats.isEmpty() && !linked) Connect(u) else Messages(t, s) { onTab(Tab.Calls) }
                 Tab.Calls -> if (l.local) FaceTimeScreen(l, doors.share) else if (l.stage != Stage.Off && u.call.phase == Phase.Idle) LinkScreen(l, t, doors.share) else if (u.connected == null) Column { Column(Modifier.weight(1f)) { Connect(u) }; Spacer(Modifier.height(16.dp)); LinkCard(l, t, s) } else Calls(u, past, since, l, t, s, doors.share)
+                Tab.Contacts -> Contacts(t, linked) { onTab(it) }
                 Tab.Notifications -> if (!linked && f.items.isEmpty()) Connect(u) else NoticesScreen(f, s)
                 Tab.Settings -> SettingsScreen(u, t, f, s, popups, doors)
             }

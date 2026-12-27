@@ -70,6 +70,7 @@ object Link {
     private var screen: VideoTrack? = null
     private var screenSource: VideoSource? = null
     private var helper: SurfaceTextureHelper? = null
+    private var pacer: Pace? = null
     private var sound: GameSound? = null
     private val early = ArrayList<IceCandidate>()
     private var ready = false
@@ -100,7 +101,7 @@ object Link {
         work.post { runCatching {
             if (ui.value.stage != Stage.Off) end(null)
             pageMuted = false; talk = 0f; session++; ui.value = LinkState(Stage.Waiting, local = true, gameSound = ui.value.gameSound)
-            LinkService.start(context); prepare(); val src = factory!!.createVideoSource(true); screenSource = src; screen = factory!!.createVideoTrack("screen", src)
+            LinkService.start(context); prepare(); val src = factory!!.createVideoSource(false); screenSource = src; screen = factory!!.createVideoTrack("screen", src)
             card = Card(work, src.capturerObserver, Prefs.now.value.name.trim().firstOrNull()?.uppercase() ?: "Q") { if (pageMuted) 0f else talk }.also { it.start() }
         }.onFailure { fail("FaceTime couldn't start: ${it.message}") } }
     }
@@ -109,6 +110,7 @@ object Link {
         work.post {
             if (!ui.value.local || factory == null) { log("FaceTime asked before the view was ready"); return@post }
             if (type == "MUTED") { pageMuted = data.optBoolean("muted"); return@post }
+            if (type == "STATS") { if (ui.value.sharing) log("Sharing: ${pacer?.rate() ?: 0} frames a second from the headset, " + data.optString("text")); return@post }
             if (type == "OFFER") broker = object : Courier { override fun send(type: String, to: String, line: String, data: JSONObject) = reply(JSONObject().put("type", type).put("payload", data).toString()); override fun close() = Unit }
             runCatching { hear(type, "page", data) }.onFailure { log("FaceTime: ${it.message}") }
         }
@@ -176,7 +178,7 @@ object Link {
     private fun join(from: String, sdp: String) {
         dropPeer(); guest = from; ready = false; early.clear()
         ui.update { it.copy(stage = Stage.Joining) }; log("Someone opened the link")
-        val p = factory!!.createPeerConnection(PeerConnection.RTCConfiguration(if (ui.value.local) emptyList() else servers()).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY }, Watch(from)) ?: throw IllegalStateException("no connection")
+        val p = factory!!.createPeerConnection(PeerConnection.RTCConfiguration(if (ui.value.local) emptyList() else servers()).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY; if (ui.value.local) enableCpuOveruseDetection = false }, Watch(from)) ?: throw IllegalStateException("no connection")
         peer = p
         p.setRemoteDescription(Done("their side") {
             // The offer already has a place for voice and one for the screen, so sharing can start later without a new handshake.
@@ -195,7 +197,9 @@ object Link {
     private fun tune() = runCatching {
         val s = screenSender ?: return@runCatching
         val p = s.parameters; p.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE
-        p.encodings.forEach { it.maxBitrateBps = if (ui.value.local) 14_000_000 else 5_000_000; it.maxFramerate = 30 }; s.parameters = p
+        p.encodings.forEach { it.maxBitrateBps = if (ui.value.local) 10_000_000 else 5_000_000; it.maxFramerate = 45 }; s.parameters = p
+        // The page is on this same headset, so there's no network to feel out first.
+        if (ui.value.local) peer?.setBitrate(3_000_000, 8_000_000, 10_000_000)
     }
 
     private class Watch(private val from: String) : PeerConnection.Observer {
@@ -258,8 +262,9 @@ object Link {
         work.post { runCatching {
             val f = factory ?: return@runCatching
             val cap = ScreenCapturerAndroid(consent, object : MediaProjection.Callback() { override fun onStop() { stopSharing() } })
-            card?.stop(); val src = screenSource ?: f.createVideoSource(true); val h = SurfaceTextureHelper.create("screen", egl.eglBaseContext)
-            cap.initialize(h, context, src.capturerObserver); cap.startCapture(1280, 720, 30)
+            card?.stop(); val src = screenSource ?: f.createVideoSource(false); val h = SurfaceTextureHelper.create("screen", egl.eglBaseContext)
+            val sharp = Prefs.now.value.sharp; val pace = Pace(src.capturerObserver); pacer = pace
+            cap.initialize(h, context, pace); if (sharp) cap.startCapture(1280, 720, 30) else cap.startCapture(960, 540, 30)
             capturer = cap; screenSource = src; helper = h; if (screen == null) screen = f.createVideoTrack("screen", src).also { screenSender?.setTrack(it, false) }
             tune(); sound?.projection = cap.mediaProjection
             ui.update { it.copy(sharing = true) }; tell(); log("Sharing the headset's view")

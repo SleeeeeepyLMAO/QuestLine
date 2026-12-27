@@ -36,6 +36,8 @@ class MainActivity : ComponentActivity() {
         check(); go(intent)
         val demo = if (BuildConfig.BUILD_TYPE == "emulator") intent.getStringExtra("demo") else null
         demo?.let { tab = Demo.tab(it) }
+        if (BuildConfig.BUILD_TYPE == "emulator" && intent.hasExtra("pop")) android.os.Handler(mainLooper).postDelayed({ Screen.visible = false; Alerts.test(this); startActivity(PopActivity.intent(this, "Mom", "Dinner is in 20 minutes", "Messages", "5551234567", intent.getStringExtra("pop") == "call")) }, 6000)
+        if (BuildConfig.BUILD_TYPE == "emulator" && intent.hasExtra("rehearse")) kotlin.concurrent.thread { Texts.rehearse() }
         if (BuildConfig.BUILD_TYPE == "emulator") intent.getStringExtra("broker")?.let { Link.testBroker = it }
         if (BuildConfig.BUILD_TYPE == "emulator") intent.getStringExtra("fthome")?.let { FaceTime.testHome = it; if (allowed) FaceTime.open(this, "$it/ft.html"); tab = Tab.Calls }
         setContent {
@@ -47,7 +49,7 @@ class MainActivity : ComponentActivity() {
                     val f by Notices.ui.collectAsStateWithLifecycle(); val s by Prefs.now.collectAsStateWithLifecycle()
                     val r by Recents.list.collectAsStateWithLifecycle(); val at by Recents.since.collectAsStateWithLifecycle()
                     val l by Link.ui.collectAsStateWithLifecycle()
-                    val doors = remember { Doors(share = { capture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent()) }, popups = { if (Build.VERSION.SDK_INT >= 33 && !asked) { asked = true; ask.launch(arrayOf("android.permission.POST_NOTIFICATIONS")) } else runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } } }) }
+                    val doors = remember { Doors(window = { if (!Alerts.canWindow(this)) runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } }, share = { capture.launch(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent()) }, popups = { if (Build.VERSION.SDK_INT >= 33 && !asked) { asked = true; ask.launch(arrayOf("android.permission.POST_NOTIFICATIONS")) } else runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } } }) }
                     if (demo != null) { LaunchedEffect(Unit) { Texts.ui.value = Demo.texts(demo, Texts.ui.value) }; Home(Demo.phone(demo, p), t, Demo.feed(demo), if (demo == "empty") emptyList() else Demo.past(), remember { System.currentTimeMillis() - 83_000 }, s, if (demo.startsWith("link")) Demo.link(demo) else l, popups && demo != "blocked", doors, tab) { tab = it } }
                     else Home(p, t, f, r, at, s, l, popups, doors, tab) { tab = it }
                 }
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() { Screen.visible = false; super.onPause() }
 
     private fun go(i: Intent) { i.getStringExtra("facetime")?.takeIf { FaceTime.valid(it) }?.let { if (allowed) FaceTime.open(this, it); tab = Tab.Calls; i.removeExtra("facetime"); return }
+        if (i.getBooleanExtra("accept", false)) { i.removeExtra("accept"); tab = Tab.Calls; if (Phone.ui.value.call.phase == app.questline.proto.Phase.Incoming) accept(); return }
         i.getStringExtra("chat")?.let { Texts.open(it); tab = Tab.Messages }; i.getStringExtra("tab")?.let { n -> Tab.entries.firstOrNull { it.name == n }?.let { tab = it } } }
 
     private var asked = false

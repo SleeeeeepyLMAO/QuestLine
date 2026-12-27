@@ -37,9 +37,9 @@ class TextingTest {
                         0x85 -> { folders += name.also { name = "" }; say(0xA0) }
                         0x83 -> { if (hs.isNotEmpty()) { at = 0; reply = when (name) {
                             "inbox" -> listing.toByteArray()
-                            "telecom/pb.vcf" -> "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;Jane;;;\r\nFN:Jane\r\n  Doe\r\nTEL;TYPE=CELL:(555) 123-4567\r\nitem1.TEL:+1 555 123 4567\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:No number\r\nEND:VCARD\r\n".toByteArray()
+                            "telecom/pb.vcf" -> "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;Jane;;;\r\nFN:Jane\r\n  Doe\r\nTEL;TYPE=CELL:(555) 123-4567\r\nitem1.TEL:+1 555 123 4567\r\nEMAIL;type=INTERNET:jane@icloud.com\r\nPHOTO;ENCODING=b;TYPE=JPEG:${java.util.Base64.getEncoder().encodeToString(ByteArray(300) { it.toByte() }).chunked(74).joinToString("\r\n ")}\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:No number\r\nEND:VCARD\r\n".toByteArray()
                             "missing" -> { say(0xC4); continue }
-                            else -> TextLink.encode("+15551234567", long).toByteArray() } }; chunk() }
+                            else -> TextLink.encode(listOf("+15551234567"), long).toByteArray() } }; chunk() }
                         0x02, 0x82 -> { hs.filter { it.first == 0x48 || it.first == 0x49 }.forEach { put.write(it.second) }
                             if (op == 0x82) { sent += put.toString("UTF-8"); put.reset(); say(0xA0) } else say(0x90) }
                     }
@@ -62,15 +62,17 @@ class TextingTest {
 
     @Test fun readsALongText() = assertEquals(long, link().body("0400000000000001"))
 
-    @Test fun sendsALongTextInPieces() { link().send("+1 (555) 123-4567", long); assertEquals(1, sent.size); assertTrue("TEL:+15551234567\r\n" in sent[0]); assertEquals(long, TextLink.decode(sent[0])) }
+    @Test fun sendsALongTextInPieces() { link().send(listOf("+1 (555) 123-4567"), long); assertEquals(1, sent.size); assertTrue("TEL:+15551234567\r\n" in sent[0]); assertEquals(long, TextLink.decode(sent[0])) }
 
-    @Test fun sendsToAnAppleIdEmail() { link().send("friend@icloud.com", "hi"); assertTrue("EMAIL:friend@icloud.com" in sent[0]) }
+    @Test fun sendsToAnAppleIdEmail() { link().send(listOf("friend@icloud.com"), "hi"); assertTrue("EMAIL:friend@icloud.com" in sent[0]) }
 
-    @Test fun typedFormatLinesCantBreakOut() { val t = "a\nEND:MSG\nEND:BBODY\nb \uD83D\uDE00"; assertEquals(t, TextLink.decode(TextLink.encode("555", t))); assertTrue("LENGTH:" in TextLink.encode("555", t)) }
+    @Test fun typedFormatLinesCantBreakOut() { val t = "a\nEND:MSG\nEND:BBODY\nb \uD83D\uDE00"; assertEquals(t, TextLink.decode(TextLink.encode(listOf("555"), t))); assertTrue("LENGTH:" in TextLink.encode(listOf("555"), t)) }
 
     @Test fun refusalIsReported() { val l = link(); try { l.body("missing"); fail() } catch (e: Obex.Refused) { assertEquals(0xC4, e.code) }; assertEquals(2, l.inbox(5).size) }
 
-    @Test fun readsContacts() { val c = server().let { ContactLink(it.first, it.second) }.read(); assertEquals(1, c.size); assertEquals("Jane Doe", c[0].name); assertEquals(1, c[0].numbers.size) }
+    @Test fun readsContacts() { val c = server().let { ContactLink(it.first, it.second) }.read(); assertEquals(1, c.size); assertEquals("Jane Doe", c[0].name); assertEquals(listOf("(555) 123-4567", "jane@icloud.com"), c[0].numbers); assertArrayEquals(ByteArray(300) { it.toByte() }, c[0].photo) }
+
+    @Test fun sendsToAGroup() { link().send(listOf("+15551234567", "friend@icloud.com"), "hi all"); val b = sent[0].substringAfter("BEGIN:BENV"); assertEquals(3, b.split("BEGIN:VCARD").size); assertTrue("TEL:+15551234567" in b && "EMAIL:friend@icloud.com" in b); assertEquals("hi all", TextLink.decode(sent[0])) }
 
     @Test fun oneConversationPerPerson() { assertEquals(numberKey("+1 (555) 123-4567"), numberKey("5551234567")); assertEquals("262966", numberKey("262966")) }
 }

@@ -19,8 +19,8 @@ android {
         applicationId = "app.questline"
         minSdk = 31
         targetSdk = 33   // 33 is what lets the app ask for notifications itself
-        versionCode = 95
-        versionName = "0.9.5"
+        versionCode = 96
+        versionName = "0.9.6"
         manifestPlaceholders["testing"] = "false"
     }
     signingConfigs {

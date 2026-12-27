@@ -49,6 +49,13 @@ fun faceTime(address: String, words: String): Boolean {
     join(mine); return FaceTime.web != null
 }
 
+/** One press: the call moves to FaceTime and you're talking through the headset. */
+fun accept() {
+    val u = Phone.ui.value; val who = Phone.caller(u)
+    if (!Prefs.now.value.inVr || !Phone.canVr(u)) { Phone.answer(); return }
+    Phone.hangUp(); faceTime(who, "I'm in VR, tap to talk:"); Link.invited(Texts.nameFor(who) ?: u.face?.name ?: who)
+}
+
 private fun newest(t: Inbox) = t.chats.flatMap { c -> c.messages.mapNotNull { m -> FaceTime.find(m.text)?.let { Triple(it, c.title, m.time) } } }.maxByOrNull { it.third }
 
 @Composable
@@ -94,6 +101,8 @@ fun FaceTimeScreen(l: LinkState, onShare: () -> Unit) = Column(Modifier.fillMaxS
     Spacer(Modifier.height(14.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (l.sharing) Soft("Stop sharing", icon = Icons.Rounded.StopScreenShare) { Link.stopSharing() } else Big("Share screen", icon = Icons.Rounded.ScreenShare, onClick = onShare)
+        val sharp = Prefs.now.collectAsStateWithLifecycle().value.sharp
+        if (!l.sharing) Soft(if (sharp) "Sharper" else "Smoother", icon = if (sharp) Icons.Rounded.HighQuality else Icons.Rounded.Speed) { Prefs.set { copy(sharp = !this.sharp) } }
         Soft(if (l.gameSound) "Game sound on" else "Game sound off", icon = if (l.gameSound) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff) { Link.setGameSound(!l.gameSound) }
         Text(if (l.micTaken) "Your game is using the mic." else l.problem ?: if (l.sharing) "They see what you see, pop-ups too." else "They see your letter until you share. Leave the camera on in FaceTime.", style = ty.bodyMedium, color = if (l.micTaken || l.problem != null) C.End else C.Muted, modifier = Modifier.weight(1f))
         Soft("Close", icon = Icons.Rounded.Close) { FaceTime.close() }
