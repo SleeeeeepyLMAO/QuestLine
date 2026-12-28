@@ -27,4 +27,10 @@ class BotTest {
     @Test fun longTalkingGetsCut() { val p = Parrot(); repeat(1100) { p.hear(tone(it)) }; assertTrue(p.speaking) }
     @Test fun resampling() { val s = ShortArray(160) { (it * 100).toShort() }; val r = resample(s, 16_000, 48_000); assertEquals(480, r.size); assertEquals(s[80], r[240]); assertEquals(0, resample(ShortArray(0), 16_000, 48_000, 0).size); assertSame(s, resample(s, 48_000, 48_000)) }
     @Test fun windowDoesntFightYou() { assertTrue(Keep.again(100_000, 0)); assertFalse(Keep.again(100_000, 95_000)) }
+
+    @Test fun volumeDownThenUpMutes() {
+        val t = app.questline.talk.Turn(); assertFalse(t.moved(8, 7, 1000)); assertFalse(t.moved(8, 7, 1010)); assertTrue(t.moved(7, 8, 1500)); assertFalse(t.moved(7, 8, 1510))
+        assertFalse(t.moved(8, 9, 5000)); assertFalse(t.moved(9, 10, 5400)); assertFalse(t.moved(10, 9, 5800))   // just turning it up, then back a bit
+        assertFalse(t.moved(9, 8, 20_000)); assertFalse(t.moved(8, 9, 22_000)); assertFalse(t.moved(5, 5, 30_000)); assertFalse(t.moved(-1, 5, 30_100))
+    }
 }

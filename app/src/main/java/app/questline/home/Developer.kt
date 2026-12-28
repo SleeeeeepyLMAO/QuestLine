@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.questline.BuildConfig
+import app.questline.MiniActivity
 import app.questline.bt.*
 import app.questline.dev.*
 import app.questline.social.*
@@ -34,7 +35,7 @@ import kotlinx.coroutines.launch
 
 /** Everything one person needs to try QuestLine without a second headset. */
 @Composable
-fun Developer(w: World, s: Settings, onBack: () -> Unit, onChat: (String) -> Unit) {
+fun Developer(w: World, s: Settings, onBack: () -> Unit, onFriends: () -> Unit, onChat: (String) -> Unit) {
     val c = LocalContext.current; val scope = rememberCoroutineScope(); val u by Bots.ui.collectAsState(); val done by Checks.done.collectAsState(); val bad by Checks.failed.collectAsState(); val r by Room.ui.collectAsState(); val bot = u.bots.firstOrNull(); val free = u.busy == null && u.waiting == null
     LaunchedEffect(Unit) { Bots.load(c) }
     Column(Modifier.fillMaxSize()) {
@@ -48,6 +49,7 @@ fun Developer(w: World, s: Settings, onBack: () -> Unit, onChat: (String) -> Uni
                         val p = w.friends.firstOrNull { it.id == bot.id }
                         Row(verticalAlignment = Alignment.CenterVertically) { Disc(p ?: Person(bot.id, bot.username, bot.name, bot.color), 58.dp); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { Text(bot.name, style = ty.titleMedium); Text(when { u.inCall > 0 -> "In a call" + if (u.route.isEmpty()) "" else ", ${u.route}"; u.game != null -> "Playing ${u.game}"; u.up -> "Online"; else -> "Connecting" }, style = ty.bodyMedium, color = if (u.up) C.Answer else C.Muted) }
                             if (u.busy != null) CircularProgressIndicator(Modifier.size(26.dp), color = C.Line, strokeWidth = 3.dp) }
+                        if (p == null) { Spacer(Modifier.height(14.dp)); Text(if (u.busy != null) u.busy!! else "It asks to be your friend. Accept it under Friends, then come back.", style = ty.bodyLarge, color = C.Line); Spacer(Modifier.height(12.dp)); Flow { Soft("Open Friends", icon = Icons.Rounded.People, enabled = free) { onFriends() }; Soft("Ask me again", enabled = free) { Bots.make() }; Soft("Skip this", enabled = free) { Bots.accept() } } }
                         Spacer(Modifier.height(16.dp)); Big(u.busy ?: "Run the automatic checks", icon = Icons.Rounded.PlayArrow, enabled = free && !r.on) { Bots.auto() }
                         Spacer(Modifier.height(12.dp)); Flow { Soft("Call the bot", icon = Icons.Rounded.Call, enabled = free && !r.on) { Bots.call() }; Soft("Group call with three bots", icon = Icons.Rounded.Groups, enabled = free && !r.on) { Bots.groupCall() }; Soft("Text the bot", icon = Icons.Rounded.ChatBubble, enabled = free) { scope.launch { runCatching { Bots.chat() }.getOrNull()?.let(onChat) } }
                             Soft(if (u.game == null) "Bot starts a game" else "Bot stops its game", icon = Icons.Rounded.SportsEsports, enabled = free) { Bots.play() } }
@@ -65,6 +67,7 @@ fun Developer(w: World, s: Settings, onBack: () -> Unit, onChat: (String) -> Uni
                 Block("Window in games") { Text("Quest decides which windows it shows over a game. Try each one: press it, then go into a game within 10 seconds.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(12.dp)); InGameTests(s) }
                 Block("Pop-ups and vibration") { var wait by remember { mutableIntStateOf(0) }; val meta by Pop.meta.collectAsState(); Text("Meta's pop-ups: $meta. Motors this app can reach: ${Buzz.count(c)}.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(12.dp))
                     Flow { Soft(if (wait > 0) "Pop-up in $wait" else "Pop-up in 10 s", enabled = wait == 0) { scope.launch { for (i in 10 downTo 1) { wait = i; delay(1000) }; wait = 0; Pop.test(c.applicationContext) } }; Soft("I saw it in a game") { Checks.pass(Check.Popup, "You saw it") }; Soft("Vibrate") { Buzz.once(c) } } }
+                Block("What just happened") { val log = Phone.ui.collectAsState().value.log.takeLast(12); Text("If something goes wrong, a screenshot of this helps the most.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(10.dp)); log.forEach { Text(it, style = ty.bodySmall, color = C.Muted) } }
                 if (bot != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Soft("Remove the bots", icon = Icons.Rounded.Delete, enabled = free && !r.on) { Bots.remove() }; Soft("Hide this page") { Prefs.set { copy(dev = false) }; onBack() } } else Soft("Hide this page") { Prefs.set { copy(dev = false) }; onBack() }
             }
             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).background(C.Surface).padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -86,8 +89,9 @@ fun Developer(w: World, s: Settings, onBack: () -> Unit, onChat: (String) -> Uni
     val c = LocalContext.current; val scope = rememberCoroutineScope(); var wait by remember { mutableStateOf<String?>(null) }; val over by Keep.overlay.collectAsState()
     fun soon(name: String, what: () -> Unit) { scope.launch { for (i in 10 downTo 1) { wait = "$name in $i"; delay(1000) }; wait = null; what() } }
     wait?.let { Text(it, style = ty.titleMedium, color = C.Line, modifier = Modifier.padding(bottom = 10.dp)) }
-    Flow { Soft("1. Window", enabled = wait == null) { soon("Window") { Prefs.set { copy(overlay = false) }; Keep.open(c) } }
-        if (!BuildConfig.STORE) Soft("2. Overlay", enabled = wait == null) { if (!Keep.canOverlay(c)) runCatching { c.startActivity(Intent(Android.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}"))) } else soon("Overlay") { Prefs.set { copy(overlay = true) }; Keep.open(c) } }
-        Soft("3. Pop-up with a button", enabled = wait == null) { soon("Pop-up") { Pop.controls(c.applicationContext) } } }
-    if (!BuildConfig.STORE) Text(if (!Keep.canOverlay(c)) "The overlay needs a permission first. Pressing it opens the page." else "Overlay: $over. In use: ${if (s.overlay) "overlay" else "window"}.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 12.dp))
+    fun over(name: String, what: () -> Unit) { if (!Keep.canOverlay(c)) runCatching { c.startActivity(Intent(Android.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${c.packageName}"))) } else soon(name) { Over.hide(); what() } }
+    Flow { if (!BuildConfig.STORE) { Soft("1. Card that stays", enabled = wait == null) { over("Card") { Keep.card(true) } }; Soft("2. Card for 6 seconds", enabled = wait == null) { over("Card") { Keep.card(false) } }; Soft("3. Overlay with buttons", enabled = wait == null) { over("Overlay") { Over.show(c.applicationContext) } } }
+        Soft("4. Pop-up with a button", enabled = wait == null) { soon("Pop-up") { Pop.controls(c.applicationContext) } }; Soft("5. Window", enabled = wait == null) { soon("Window") { MiniActivity.open(c.applicationContext) } }
+        if (over != "not tried") Soft("Put it away") { Keep.shut() }; Soft("I could see it and play") { Checks.pass(Check.Mini, "With " + over.substringBefore(' ')) } }
+    if (!BuildConfig.STORE) Text(if (!Keep.canOverlay(c)) "The overlay needs a permission first. Pressing it opens the page." else "Last overlay: $over. Pick what you want to keep under You, In game window.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 12.dp))
 }

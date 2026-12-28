@@ -14,8 +14,9 @@ class GameSound(private val uid: Int, private val log: (String) -> Unit) {
     private var record: AudioRecord? = null
     private var rate = 0
     private var scratch = ShortArray(0)
+    private val door = Any()
     @Volatile var projection: MediaProjection? = null
-        set(v) { field = v; if (v == null) stop() }
+        set(v) { field = v; if (v == null) synchronized(door) { stop() } }
 
     @SuppressLint("MissingPermission")
     private fun start(p: MediaProjection, sampleRate: Int) {
@@ -30,10 +31,10 @@ class GameSound(private val uid: Int, private val log: (String) -> Unit) {
     }
 
     /** Called for every 10 ms of microphone sound, before it's sent. */
-    fun mix(sampleRate: Int, channels: Int, mic: ByteBuffer) {
-        val p = projection ?: return
+    fun mix(sampleRate: Int, channels: Int, mic: ByteBuffer) = synchronized(door) {
+        val p = projection ?: return@synchronized
         if (record == null || rate != sampleRate) start(p, sampleRate)
-        val r = record ?: return
+        val r = record ?: return@synchronized
         val s = mic.duplicate().order(ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer(); val frames = s.remaining() / channels
         if (scratch.size < frames) scratch = ShortArray(frames)
         val n = r.read(scratch, 0, frames, AudioRecord.READ_NON_BLOCKING)

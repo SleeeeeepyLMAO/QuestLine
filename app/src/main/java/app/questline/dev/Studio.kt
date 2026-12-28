@@ -8,6 +8,7 @@ import android.os.HandlerThread
 import android.view.Surface
 import app.questline.R
 import app.questline.bt.Phone
+import app.questline.talk.Cleaner
 import app.questline.talk.Tap
 import org.webrtc.*
 import org.webrtc.audio.JavaAudioDeviceModule
@@ -17,7 +18,15 @@ import kotlin.math.sin
 
 /** What the bots use to talk and to show something. Its microphone is replaced by the parrot. */
 object Studio {
-    val work by lazy { Handler(HandlerThread("bots").apply { start() }.looper) }
+    /** Draws the test picture. Drawing can wait for the screen, so it never shares a thread with a call. */
+    private val pen by lazy { Handler(HandlerThread("bot-pen").apply { start() }.looper) }
+    @Volatile var work = fresh(); private set
+    private fun fresh() = Handler(HandlerThread("bots").apply { start() }.looper)
+    /** Makes sure the bots' thread still answers. If it doesn't, it's replaced and says where it hangs. */
+    suspend fun awake(replace: Boolean = true) {
+        val w = work; val ok = kotlinx.coroutines.CompletableDeferred<Unit>(); w.post { ok.complete(Unit) }
+        if (kotlinx.coroutines.withTimeoutOrNull(4000) { ok.await() } == null && work === w) { Phone.log("The bots were stuck: " + w.looper.thread.stackTrace.take(7).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }); if (!replace) return; factory = null; device = null; egl = null; voice = null; source = null; picture = null; video = null; helper = null; surface = null; inside.clear(); work = fresh() }
+    }
     /** Nothing a bot does may ever take the app down. */
     fun run(what: () -> Unit) { work.post { runCatching(what).onFailure { Phone.log("Bot: ${it.message}") } } }
     val parrot = Parrot()
@@ -29,13 +38,16 @@ object Studio {
     private var source: AudioSource? = null
     private var video: VideoSource? = null
     private var helper: SurfaceTextureHelper? = null
-    private var surface: Surface? = null
+    @Volatile private var surface: Surface? = null
     private var hello = ShortArray(0)
+    private var cleaner = Cleaner("bot call")
+    /** Bots in a call right now. The last one out puts everything away. */
+    private val inside = HashSet<Int>()
     /** The headset let the bot open its own sound channel next to yours. */
     @Volatile var talks = false; private set
 
-    fun open(c: Context) {
-        if (factory != null) return; talks = false
+    fun open(c: Context, who: Int) {
+        inside += who; if (factory != null) return; talks = false; cleaner = Cleaner("bot call")
         val app = c.applicationContext; PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions())
         val e = EglBase.create(); egl = e
         device = JavaAudioDeviceModule.builder(app).setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION).setUseHardwareAcousticEchoCanceler(false).setUseHardwareNoiseSuppressor(false)
@@ -57,15 +69,21 @@ object Studio {
         src.capturerObserver.onCapturerStarted(true); h.startListening { src.capturerObserver.onFrameCaptured(it) }; val s = Surface(h.surfaceTexture); surface = s
         val p = Paint(Paint.ANTI_ALIAS_FLAG); var n = 0; val began = System.currentTimeMillis(); val bars = intArrayOf(0xFF6F96FF.toInt(), 0xFF63E6B1.toInt(), 0xFF5CD9F5.toInt(), 0xFFB59AFF.toInt(), 0xFFFF7F9C.toInt(), 0xFFFF92DA.toInt(), 0xFFCBEB66.toInt(), 0xFFF3F5FB.toInt())
         val draw = object : Runnable { override fun run() {
-            if (surface !== s) return; work.postDelayed(this, 33)
+            if (surface !== s) return; pen.postDelayed(this, 33)
             val k = runCatching { s.lockHardwareCanvas() }.getOrNull() ?: return; val t = (System.currentTimeMillis() - began) / 1000f; n++
             k.drawColor(0xFF0B0F1C.toInt()); for (i in 0..7) { p.color = bars[i]; k.drawRect(i * 160f, 0f, i * 160f + 160f, 90f, p); p.color = Color.rgb(i * 36, i * 36, i * 36); k.drawRect(i * 160f, 90f, i * 160f + 160f, 130f, p) }
             p.color = 0xFF232C48.toInt(); p.strokeWidth = 2f; for (i in 0..15) k.drawLine(i * 86f - (t * 60) % 86, 130f, i * 86f - (t * 60) % 86, 720f, p)
             p.color = 0xFF63E6B1.toInt(); k.drawCircle(640f + 520f * sin(t * 1.6f), 520f + 120f * sin(t * 3.1f), 54f, p)
             p.color = Color.WHITE; p.textAlign = Paint.Align.CENTER; p.typeface = Typeface.DEFAULT_BOLD; p.textSize = 84f; k.drawText(name, 640f, 270f, p); p.textSize = 62f; k.drawText("%02d:%05.2f".format((t / 60).toInt(), t % 60), 640f, 360f, p); p.textSize = 34f; p.color = 0xFFABB5CF.toInt(); k.drawText("Picture $n. If the ball moves smoothly, sharing works.", 640f, 420f, p)
             runCatching { s.unlockCanvasAndPost(k) } } }
-        work.post(draw); picture = f.createVideoTrack("bot-screen", src); return picture
+        pen.post(draw); picture = f.createVideoTrack("bot-screen", src); return picture
     }
-    fun hide() { val s = surface; surface = null; val h = helper; helper = null; runCatching { h?.stopListening() }; runCatching { picture?.dispose() }; picture = null; runCatching { video?.dispose() }; video = null; runCatching { s?.release() }; runCatching { h?.dispose() } }
-    fun close() { hide(); runCatching { voice?.dispose() }; voice = null; runCatching { source?.dispose() }; source = null; runCatching { factory?.dispose() }; factory = null; Tap.remove(device); runCatching { device?.release() }; device = null; val e = egl; egl = null; work.postDelayed({ runCatching { e?.release() } }, 1500) }
+    fun drop(p: PeerConnection?) { if (p != null) cleaner.add("connection") { p.dispose() } }
+    fun hide() { val s = surface ?: return; val h = helper; val t = picture; val v = video; surface = null; helper = null; picture = null; video = null
+        cleaner.add("bot screen") { runCatching { h?.stopListening() }; Thread.sleep(300); runCatching { t?.dispose() }; runCatching { v?.dispose() }; runCatching { s.release() }; h?.dispose() } }
+    fun close(who: Int) {
+        inside -= who; if (inside.isNotEmpty() || factory == null) return
+        Tap.remove(device); hide(); val v = voice; val a = source; val f = factory; val d = device; val e = egl; voice = null; source = null; factory = null; device = null; egl = null
+        cleaner.add("sound") { runCatching { v?.dispose() }; a?.dispose() }; cleaner.add("engine") { f?.dispose() }; cleaner.add("mic") { d?.release() }; cleaner.add("graphics") { Thread.sleep(1500); e?.release() }; cleaner.finish()
+    }
 }

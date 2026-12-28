@@ -25,6 +25,8 @@ import org.webrtc.*
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 data class Guest(val who: Person, val live: Boolean = false, val muted: Boolean = false, val sharing: Boolean = false)
@@ -51,7 +53,15 @@ object Room {
     /** How loud each person is right now, from 0 to 1. Your own is under your id. */
     val loud = MutableStateFlow<Map<String, Float>>(emptyMap())
     val videos = MutableStateFlow<Map<String, VideoTrack>>(emptyMap())
-    private val work by lazy { Handler(HandlerThread("room").apply { start() }.looper) }
+    /** Your own screen while you share it, so you can see what they see. */
+    val mine = MutableStateFlow<VideoTrack?>(null)
+    /** How loud you are while muted. Nobody gets this, it only proves that muting works. */
+    @Volatile var unheard = 0f
+    /** Every call gets its own thread, so nothing left over from the last one can hold it up. */
+    @Volatile private var work = fresh()
+    @Volatile private var closed = CountDownLatch(0)
+    private fun fresh() = Handler(HandlerThread("room").apply { start() }.looper)
+    private fun where(t: Thread) = t.stackTrace.take(7).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var context: Context
     var egl: EglBase? = null; private set
@@ -65,6 +75,8 @@ object Room {
     private var screenSource: VideoSource? = null
     private var screen: VideoTrack? = null
     private var pacer: Pace? = null
+    private var cleaner = Cleaner("call")
+    private var knob: Knob? = null
     private var beat: Job? = null
     private var before = AudioManager.MODE_NORMAL
     private val levels = java.util.concurrent.ConcurrentHashMap<String, Float>()
@@ -92,6 +104,8 @@ object Room {
             val card = try { json.decodeFromJsonElement<CallCard>(ask()) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (mine == turn) { ui.value = RoomState(problem = Api.words(e), gameSound = ui.value.gameSound); Social.problem.value = Api.words(e) }; Social.refresh(); return@launch }
             if (mine != turn) { runCatching { Api.rpc("leave_call") { put("call", card.id) } }; return@launch }
             LinkService.start(context)
+            val before = closed; val last = work.looper.thread; closed = CountDownLatch(1); work = fresh()
+            work.post { if (!before.await(2, TimeUnit.SECONDS)) { log("The last call never finished: " + where(last)); forget() } }
             work.post { runCatching { prepare() }.onFailure { log("Call: ${it.message}"); scope.launch { quit("The call couldn't start.") } } }
             ui.update { it.copy(call = card, starting = false, guests = card.people.filter { p -> p.who.id != id && p.state == "in" }.map { p -> Guest(p.who) }, title = card.title.takeIf { card.isGroup } ?: title) }
             if (card.here.size <= 1 && Prefs.now.value.ring) Ringer.start(2)
@@ -100,26 +114,31 @@ object Room {
             beat?.cancel(); beat = launch { while (isActive) { delay(15_000); runCatching { Api.rpc("beat_call") { put("call", card.id) } }.onSuccess { if (it is JsonNull) over(card.id) else people(json.decodeFromJsonElement(it)) } } }
             launch { while (mine == turn && ui.value.on) { delay(80); val now = levels.toMap(); loud.update { old -> now.mapValues { (k, v) -> Card.follow(old[k] ?: 0f, v) } }; levels.keys.forEach { levels[it] = 0f } } }
             launch { while (mine == turn && ui.value.on) { delay(3000); work.post { check() } } }
+            launch { delay(15_000); if (mine == turn && ui.value.since == null && ui.value.guests.isNotEmpty()) { val t = work.looper.thread; var free = false; work.post { free = true; log("Still connecting: live line ${Line.up.value}, " + peers.values.joinToString { p -> "${p.who.name} ${if (p.mine) "asked ${p.tries}x" else "was asked"}, answered ${p.ready}, ${runCatching { "${p.pc.signalingState()} ${p.pc.iceConnectionState()}" }.getOrNull()}" }.ifEmpty { "nobody to connect to" }) }; delay(2500); if (!free) log("The call is stuck: " + where(t)) } }
         }
     }
+
+    /** Drops everything without putting it away. Only for a call that hangs, because this can't. */
+    private fun forget() { capturer = null; helper = null; screen = null; screenSource = null; voice = null; voiceSource = null; factory = null; device = null; egl = null; sound = null; pacer = null; peers.clear(); strays.clear(); mine.value = null; videos.value = emptyMap() }
 
     private fun prepare() {
         if (factory != null) return
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
         if (app.questline.BuildConfig.BUILD_TYPE == "emulator") Logging.enableLogToDebugOutput(Logging.Severity.LS_INFO)
-        val e = EglBase.create(); egl = e; sound = GameSound(context.applicationInfo.uid, ::log)
+        cleaner = Cleaner("call"); val e = EglBase.create(); egl = e; sound = GameSound(context.applicationInfo.uid, ::log)
         device = JavaAudioDeviceModule.builder(context).setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
             // Media, so it follows the headset's normal volume and mixes with the game.
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setUseHardwareAcousticEchoCanceler(false).setUseHardwareNoiseSuppressor(false)
             .createAudioDeviceModule()
         Tap.set(device!!) { channels, rate, buffer ->
-            if (ui.value.muted) { val z = buffer.duplicate(); z.clear(); while (z.hasRemaining()) z.put(0) } else hear(me, buffer)
+            if (ui.value.muted) { unheard = maxOf(unheard * 0.98f, Card.loudness(buffer.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer())); val z = buffer.duplicate(); z.clear(); while (z.hasRemaining()) z.put(0) } else hear(me, buffer)
             if (ui.value.sharing && ui.value.gameSound) sound?.mix(rate, channels, buffer)
         }
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(device).setVideoEncoderFactory(DefaultVideoEncoderFactory(e.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(e.eglBaseContext)).createPeerConnectionFactory()
         voiceSource = factory!!.createAudioSource(MediaConstraints()); voice = factory!!.createAudioTrack("voice", voiceSource)
         val am = context.getSystemService(AudioManager::class.java); before = am.mode; am.mode = AudioManager.MODE_IN_COMMUNICATION
+        knob = Knob(context) { mute(); if (ui.value.muted) Ringer.low() else Ringer.chirp() }.also { it.start() }
     }
     private fun hear(id: String, b: ByteBuffer) { val l = Card.loudness(b.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer()); if (l > (levels[id] ?: 0f)) levels[id] = l }
 
@@ -210,7 +229,7 @@ object Room {
         override fun onSetFailure(e: String?) = log("Call, $what: $e")
     }
 
-    private fun drop(p: Peer) { if (p.gone) return; p.gone = true; p.heard?.let { h -> p.sink?.let { runCatching { h.removeSink(it) } } }; videos.update { it - p.who.id }; runCatching { p.pc.dispose() }; peers.remove(p.who.id, p); levels.remove(p.who.id) }
+    private fun drop(p: Peer) { if (p.gone) return; p.gone = true; p.heard?.let { h -> p.sink?.let { runCatching { h.removeSink(it) } } }; videos.update { it - p.who.id }; cleaner.add("connection") { p.pc.dispose() }; peers.remove(p.who.id, p); levels.remove(p.who.id) }
 
     /** Who the server says is in this call. */
     fun people(c: CallCard) {
@@ -241,7 +260,7 @@ object Room {
             val cap = ScreenCapturerAndroid(consent, object : MediaProjection.Callback() { override fun onStop() { stopSharing() } })
             val src = f.createVideoSource(false); val h = SurfaceTextureHelper.create("room-screen", egl!!.eglBaseContext); val pace = Pace(src.capturerObserver, q.rate); pacer = pace
             cap.initialize(h, context, pace); cap.startCapture(q.w, q.h, 60)
-            capturer = cap; helper = h; screenSource = src; screen = f.createVideoTrack("screen", src); peers.values.forEach { it.sender?.setTrack(screen, false) }
+            capturer = cap; helper = h; screenSource = src; screen = f.createVideoTrack("screen", src); mine.value = screen; peers.values.forEach { it.sender?.setTrack(screen, false) }
             sound?.projection = cap.mediaProjection; ui.update { it.copy(sharing = true) }; tune(); tell(); log("Sharing the headset's view at ${q.w}x${q.h}")
         }.onFailure { log("Screen sharing: ${it.message}"); Social.problem.value = "Screen sharing didn't start. Try again."; clear() } }
     }
@@ -250,14 +269,17 @@ object Room {
     /** Every person watching needs their own copy of the video, so a bigger group gets a smaller picture. */
     private fun tune() { if (screen == null) return; val q = Quality.of(Prefs.now.value.quality); val n = peers.size.coerceAtLeast(1); peers.values.forEach { p -> runCatching {
         val s = p.sender ?: return@runCatching; val x = s.parameters
-        x.degradationPreference = if (q == Quality.Smooth) RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE else RtpParameters.DegradationPreference.BALANCED
+        x.degradationPreference = when (q) { Quality.Smooth -> RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE; Quality.Balanced -> RtpParameters.DegradationPreference.BALANCED; Quality.Sharp -> RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION }
         x.encodings.forEach { it.maxBitrateBps = maxOf(q.bits / n, 2_000_000); it.maxFramerate = q.rate + 8; it.scaleResolutionDownBy = when { n <= 1 -> 1.0; n == 2 -> 1.25; n <= 4 -> 1.5; else -> 2.0 } }
         s.parameters = x; p.pc.setBitrate(300_000, minOf(4_000_000, q.bits / n), q.bits / n + 200_000)
     } } }
 
     private fun clear() {
-        sound?.projection = null; val c = capturer; capturer = null; peers.values.forEach { runCatching { it.sender?.setTrack(null, false) } }
-        runCatching { c?.stopCapture() }; runCatching { c?.dispose() }; runCatching { helper?.dispose() }; helper = null; runCatching { screen?.dispose() }; screen = null; runCatching { screenSource?.dispose() }; screenSource = null
+        mine.value = null; pacer = null; val game = sound; cleaner.add("game sound") { game?.projection = null }
+        val c = capturer; val h = helper; val t = screen; val f = screenSource; capturer = null; helper = null; screen = null; screenSource = null
+        peers.values.forEach { runCatching { it.sender?.setTrack(null, false) } }
+        // A moment for the page to let go of the picture first.
+        cleaner.add("screen") { runCatching { c?.stopCapture() }; Thread.sleep(400); runCatching { c?.dispose() }; runCatching { h?.dispose() }; runCatching { t?.dispose() }; f?.dispose() }
         ui.update { it.copy(sharing = false, picture = "") }; if (ui.value.on) LinkService.refresh(context)
     }
 
@@ -267,11 +289,16 @@ object Room {
         if (!ui.value.on) return
         turn++; beat?.cancel(); Ringer.stop(); val t = topic; topic = ""; if (t.isNotEmpty()) Line.leave(t)
         val keep = ui.value.gameSound; ui.value = RoomState(gameSound = keep); loud.value = emptyMap(); levels.clear(); why?.let { Social.problem.value = it }
-        work.post {
+        val mineToo = work; val done = closed
+        mineToo.post {
+            try {
+            Tap.remove(device); knob?.stop(); knob = null; unheard = 0f
             if (capturer != null) clear(); peers.values.toList().forEach(::drop); strays.clear(); videos.value = emptyMap()
-            runCatching { voice?.dispose() }; voice = null; runCatching { voiceSource?.dispose() }; voiceSource = null; runCatching { factory?.dispose() }; factory = null; Tap.remove(device); runCatching { device?.release() }; device = null
-            val old = egl; egl = null; work.postDelayed({ runCatching { old?.release() } }, 1500)   // screens may still be letting go of it
+            val v = voice; val vs = voiceSource; val f = factory; val d = device; val e = egl; voice = null; voiceSource = null; factory = null; device = null; egl = null
+            cleaner.add("sound") { runCatching { v?.dispose() }; vs?.dispose() }; cleaner.add("engine") { f?.dispose() }; cleaner.add("mic") { d?.release() }
+            cleaner.add("graphics") { Thread.sleep(1500); e?.release() }; cleaner.finish()   // screens may still be letting go of it
             context.getSystemService(AudioManager::class.java).mode = before; if (!ui.value.on) LinkService.stop(context); log("Call ended")
+            } finally { done.countDown(); mineToo.looper.quitSafely() }
         }
     }
 }

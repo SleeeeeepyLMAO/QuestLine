@@ -38,10 +38,12 @@ object Ringer {
         }.onFailure { Phone.log("Ringtone: ${it.message}") }
     }
 
+    /** The same two notes, lower: you're muted. */
+    fun low() = chirp(0.62f)
     /** Two quick notes, for when someone joins. */
-    fun chirp() { kotlin.concurrent.thread(isDaemon = true) { runCatching {
+    fun chirp(speed: Float = 1f) { kotlin.concurrent.thread(isDaemon = true) { runCatching {
         val s = render().copyOfRange((RATE * 0.32).toInt(), (RATE * 0.88).toInt()).also { a -> for (i in 0 until 2000) a[a.size - 1 - i] = (a[a.size - 1 - i] * i / 2000).toShort() }
-        val t = build(s).apply { setVolume(0.6f); play() }; Thread.sleep(700); t.release()
+        val t = build(s).apply { setVolume(0.6f); playbackRate = (RATE * speed).toInt(); play() }; Thread.sleep((700 / speed).toLong()); t.release()
     } } }
 
     private fun build(s: ShortArray) = AudioTrack.Builder()

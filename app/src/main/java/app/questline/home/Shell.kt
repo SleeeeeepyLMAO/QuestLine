@@ -59,7 +59,7 @@ fun Shell(place: Place, onPlace: (Place) -> Unit, chat: String?, onChat: (String
                         Place.Play -> Play(w)
                         Place.Phone -> phone()
                         Place.You -> You(w, s, popups, onAllow, onWindow) { onPlace(Place.Dev) }
-                        Place.Dev -> Developer(w, s, { onPlace(Place.You) }) { onChat(it); onPlace(Place.Chats) }
+                        Place.Dev -> Developer(w, s, { onPlace(Place.You) }, { onPlace(Place.Friends) }) { onChat(it); onPlace(Place.Chats) }
                     } }
                 }
             }

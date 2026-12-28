@@ -12,6 +12,8 @@ class Parrot(private val rate: Int = 48_000, private val most: Int = 10) {
     private var line = ShortArray(0); private var at = 0; private var deaf = 0
     /** 0 to 1, how loud the last bit it heard was. */
     @Volatile var level = 0f; private set
+    /** The loudest it heard since somebody last looked. */
+    @Volatile var peak = 0f
     @Volatile var speaking = false; private set
     @Volatile var repeats = 0; private set
 
@@ -19,7 +21,7 @@ class Parrot(private val rate: Int = 48_000, private val most: Int = 10) {
     private fun forget() { heard.clear(); size = 0; talking = false; silence = 0; spoken = 0 }
 
     @Synchronized fun hear(s: ShortArray) {
-        var top = 0; for (x in s) top = max(top, abs(x.toInt())); level = top / 32768f
+        var top = 0; for (x in s) top = max(top, abs(x.toInt())); level = top / 32768f; if (level > peak) peak = level
         if (speaking) return
         if (deaf > 0) { deaf -= s.size; return }
         heard.addLast(s); size += s.size

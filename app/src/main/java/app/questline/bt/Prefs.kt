@@ -26,6 +26,12 @@ import kotlinx.serialization.json.Json
     val miniOn: Boolean = false,
     /** Drawn straight over everything instead of as a window. Only when the headset really shows it. */
     val overlay: Boolean = false,
+    /** The overlay lets everything through, so the game keeps the controllers. */
+    val overlayTouch: Boolean = false,
+    /** Stays there instead of showing for a few seconds when something happens. */
+    val overlayStays: Boolean = false,
+    /** Volume down, then up, mutes you in a call. */
+    val knob: Boolean = true,
     /** Unlocked by pressing the version seven times. */
     val dev: Boolean = false,
     /** Tells you when a friend starts a game. */

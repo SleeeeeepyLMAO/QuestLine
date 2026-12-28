@@ -43,10 +43,11 @@ fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBa
         Spacer(Modifier.width(14.dp)); Soft("Small window", icon = Icons.Rounded.PictureInPictureAlt, color = C.Surface, onClick = onMini)
     }
     Spacer(Modifier.height(14.dp))
+    val mine by Room.mine.collectAsState(); val own = mine.takeIf { r.sharing }
     Box(Modifier.weight(1f).fillMaxWidth()) {
-        if (star != null) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Color.Black), contentAlignment = Alignment.Center) { videos[star.who.id]?.let { t -> key(star.who.id, t) { Shared(t) } }; Text("${star.who.name}'s game", style = ty.bodyMedium, modifier = Modifier.align(Alignment.BottomStart).padding(14.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xB30B0F15)).padding(horizontal = 12.dp, vertical = 6.dp)) }
-            Column(Modifier.width(132.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { r.guests.forEach { g -> Seat(g.who, 58.dp, Modifier.fillMaxWidth().height(124.dp).then(if (g.sharing) Modifier.clickable { pick = g.who.id } else Modifier), { loud[g.who.id] ?: 0f }, g.muted, g.live, g.sharing) }; Seat(me, 58.dp, Modifier.fillMaxWidth().height(124.dp), { loud[me.id] ?: 0f }, r.muted, true, r.sharing, true) }
+        if (star != null || own != null) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Color.Black), contentAlignment = Alignment.Center) { if (star != null) videos[star.who.id]?.let { t -> key(star.who.id, t) { Shared(t) } } else own?.let { t -> key(t) { Shared(t, own = true) } }; Text(if (star != null) "${star.who.name}'s game" else "What they see", style = ty.bodyMedium, modifier = Modifier.align(Alignment.BottomStart).padding(14.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xB30B0F15)).padding(horizontal = 12.dp, vertical = 6.dp)) }
+            Column(Modifier.width(132.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { r.guests.forEach { g -> Seat(g.who, 58.dp, Modifier.fillMaxWidth().height(124.dp).then(if (g.sharing) Modifier.clickable { pick = g.who.id } else Modifier), { loud[g.who.id] ?: 0f }, g.muted, g.live, g.sharing) }; if (star != null && own != null) Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(16.dp)).background(Color.Black)) { key(own) { Shared(own, own = true) } }; Seat(me, 58.dp, Modifier.fillMaxWidth().height(124.dp), { loud[me.id] ?: 0f }, r.muted, true, r.sharing, true) }
         } else if (r.guests.size <= 1) {
             val g = r.guests.firstOrNull(); val waiting = r.call?.people?.firstOrNull { it.who.id != me.id }?.who ?: w.chats.firstOrNull { it.id == r.chat }?.takeIf { !it.group }?.other(me.id)
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -78,9 +79,23 @@ private fun Seat(p: Person, size: Dp, modifier: Modifier, loud: () -> Float, mut
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp, start = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { if (muted) { Icon(Icons.Rounded.MicOff, "Muted", Modifier.size(16.dp), tint = C.End); Spacer(Modifier.width(5.dp)) }; if (sharing) { Icon(Icons.AutoMirrored.Rounded.ScreenShare, "Sharing", Modifier.size(16.dp), tint = C.Line); Spacer(Modifier.width(5.dp)) }; Text(if (you) "You" else p.name, style = ty.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
+/**
+ * A shared screen. It takes nothing while the window is closed or minimized. [own] is the preview of your
+ * own screen: full speed while you look at it, and a few pictures a second when something else is in front.
+ */
 @Composable
-internal fun Shared(t: VideoTrack, egl: org.webrtc.EglBase? = Room.egl) {
-    AndroidView({ c -> SurfaceViewRenderer(c).apply { init(egl?.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true); runCatching { t.addSink(this) } } }, Modifier.fillMaxSize(), onRelease = { v -> runCatching { t.removeSink(v) }; v.release() })
+internal fun Shared(t: VideoTrack, egl: org.webrtc.EglBase? = Room.egl, own: Boolean = false) {
+    val life = androidx.compose.ui.platform.LocalLifecycleOwner.current; var view by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
+    AndroidView({ c -> SurfaceViewRenderer(c).apply { init(egl?.eglBaseContext, null); setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT); setEnableHardwareScaler(true); view = this } }, Modifier.fillMaxSize(), onRelease = { v -> runCatching { t.removeSink(v) }; v.release() })
+    DisposableEffect(view, life) {
+        val v = view; var on = false
+        fun fit(s: androidx.lifecycle.Lifecycle.State) { if (v == null) return; val see = s.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+            if (own) { if (s.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) v.disableFpsReduction() else v.setFpsReduction(8f) }
+            if (see != on) { on = see; runCatching { if (see) t.addSink(v) else t.removeSink(v) } } }
+        val watch = androidx.lifecycle.LifecycleEventObserver { o, _ -> fit(o.lifecycle.currentState) }
+        life.lifecycle.addObserver(watch); fit(life.lifecycle.currentState)
+        onDispose { life.lifecycle.removeObserver(watch); if (on && v != null) runCatching { t.removeSink(v) } }
+    }
 }
 
 /** Someone is calling. Covers everything, because it only lasts a few seconds. */
