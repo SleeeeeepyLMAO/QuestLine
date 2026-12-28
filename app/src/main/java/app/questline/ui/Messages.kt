@@ -57,7 +57,7 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
         }
         LazyColumn(Modifier.weight(1f)) {
             items(t.chats, { it.key }) { c ->
-                Row(Modifier.fillMaxWidth().animateItem().clip(RoundedCornerShape(18.dp)).background(if (c.key == t.open) C.Raised else C.Bg)
+                Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(18.dp)).paint(shade(if (c.key == t.open) C.Raised else C.Bg))
                     .clickable(role = Role.Button) { writing = false; Texts.open(c.key) }.heightIn(min = 76.dp).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     ChatFace(c); Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -71,14 +71,14 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
         }
     }
     Box(Modifier.weight(0.62f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(C.Surface)) {
-        when {
+        Box(Modifier.fillMaxSize().arrive(open?.key ?: writing, 8.dp)) { when {
             open != null -> key(open.key) { Thread(open, t.chats.filter { it.group }, s, onCall) }
             writing -> NewText(t) { writing = false }
             else -> Column(Modifier.align(Alignment.Center).padding(32.dp).widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (t.chats.isEmpty()) "No texts yet" else "Pick a conversation", style = ty.headlineMedium); Spacer(Modifier.height(8.dp))
                 Text("Texts you send from the iPhone itself don't show up here. Apple only shares the ones you receive.", style = ty.bodyLarge, color = C.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
-        }
+        } }
     }
 }
 
@@ -111,7 +111,7 @@ private fun Thread(c: Chat, groups: List<Chat>, s: Settings, onCall: () -> Unit)
         itemsIndexed(c.messages, { _, it -> it.id }) { i, m ->
             val mine = m.state != Delivery.Received; val before = c.messages.getOrNull(i - 1)
             val opens = c.group && !mine && (before == null || before.state != Delivery.Received || before.from != m.from)
-            Row(Modifier.fillMaxWidth().animateItem(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+            Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                 if (c.group && !mine) { if (opens) Face(m.from, 38.dp, address = m.fromAddress) else Spacer(Modifier.width(38.dp)); Spacer(Modifier.width(10.dp)) }
                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                     if (opens) Text(m.from, style = ty.bodySmall, color = C.Line, modifier = Modifier.padding(start = 6.dp, bottom = 3.dp))

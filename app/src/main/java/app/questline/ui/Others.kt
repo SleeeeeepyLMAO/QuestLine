@@ -41,7 +41,7 @@ fun NoticesScreen(f: Feed, s: Settings) = Column(Modifier.fillMaxSize()) {
         else LinkHelp(f)
     } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(f.items, { it.uid }) { n ->
         val muted = n.app in s.muted
-        Row(Modifier.fillMaxWidth().animateItem().clip(RoundedCornerShape(20.dp)).background(C.Surface).padding(18.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(20.dp)).background(C.Surface).padding(18.dp), verticalAlignment = Alignment.Top) {
             Face(n.appName); Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text("${n.appName}, ${short(n.time)}", style = ty.bodyMedium, color = C.Muted)

@@ -23,7 +23,7 @@ const dm=(await a.rpc('open_dm',{person:b.id})).ok; is('dm',!!dm); is('same dm',
 const m=id(); const t0=Date.now(); is('send',!!(await a.rpc('send_message',{id:m,chat:dm,body:'hi bob'})).ok); is('retry safe',!!(await a.rpc('send_message',{id:m,chat:dm,body:'hi bob'})).ok)
 while(!saw(b,'message')&&Date.now()-t0<4000) await wait(10); console.log('message arrived in',Date.now()-t0,'ms'); is('pushed',saw(b,'message')?.payload.body==='hi bob',b.got)
 is('bob unread',(await b.rpc('home')).ok.chats[0].unread===1); await b.rpc('mark_read',{chat:dm}); is('read',(await b.rpc('home')).ok.chats[0].unread===0)
-is('bob reads',(await b.c.from('messages').select().eq('chat',dm)).data.length===1); is('eve reads nothing',(await x.c.from('messages').select()).data.length===0)
+is('bob reads',(await b.rpc('messages_of',{chat:dm})).ok?.length===1); is('eve reads nothing',(await x.rpc('messages_of',{chat:dm})).err==='not_yours'&&!(await x.c.from('messages').select()).data?.length)
 is('eve cannot send',(await x.rpc('send_message',{id:id(),chat:dm,body:'x'})).err==='not_yours'); is('no direct insert',!!(await x.c.from('messages').insert({id:id(),chat:dm,sender:x.id,body:'x'})).error)
 for(const t of ['profiles','friends','members','chats','calls','reports']) is('hidden '+t,!!(await x.c.from(t).select()).error)
 is('eve cannot use account tools',!!(await x.rpc('account_find',{name:a.name})).err)
@@ -41,7 +41,7 @@ sql(`do \\$\\$ declare i int; u uuid; begin for i in 1..49 loop u:=gen_random_uu
 const pals=(await a.rpc('home')).ok.friends.map(f=>f.id); is('50 friends',pals.length===50,pals.length)
 is('51 refused',(await a.rpc('make_group',{name:'big',people:pals})).err==='group_full'); const g=(await a.rpc('make_group',{name:'Squad',people:pals.filter(i=>i!==b.id).slice(0,48).concat(b.id)})).ok; is('50 allowed',!!g); const last=pals.filter(i=>i!==b.id)[48]
 is('51st refused',(await a.rpc('add_people',{chat:g,people:[last]})).err==='group_full'); is('stranger refused',(await b.rpc('add_people',{chat:g,people:[x.id]})).err==='not_friends'); is('bob cannot kick',(await b.rpc('remove_person',{chat:g,person:a.id})).err==='not_yours')
-b.got.length=0; await a.rpc('send_message',{id:id(),chat:g,body:'hello squad'}); await wait(700); is('group push',saw(b,'message')?.payload.chat===g); await b.rpc('remove_person',{chat:g,person:b.id}); is('left',(await b.rpc('home')).ok.chats.length===1); is('left cannot read',(await b.c.from('messages').select().eq('chat',g)).data.length===0)
+b.got.length=0; await a.rpc('send_message',{id:id(),chat:g,body:'hello squad'}); await wait(700); is('group push',saw(b,'message')?.payload.chat===g); await b.rpc('remove_person',{chat:g,person:b.id}); is('left',(await b.rpc('home')).ok.chats.length===1); is('left cannot read',(await b.rpc('messages_of',{chat:g})).err==='not_yours')
 // names
 is('first name is free',!(await x.rpc('first_name',{name:'Xander'})).err); is('still can rename',!(await x.rpc('rename_me',{name:'Xan'})).err); is('then waits',(await x.rpc('first_name',{name:'Again'})).err==='name_wait')
 await a.rpc('rename_me',{name:'Annie'}); is('name once a week',(await a.rpc('rename_me',{name:'Ann again'})).err==='name_wait'); sql(`update public.profiles set name_changed_at=now()-interval '8 days' where id='${a.id}'`); is('after 7 days',!(await a.rpc('rename_me',{name:'Ann 2'})).err)

@@ -7,6 +7,8 @@ import app.questline.Do
 import app.questline.MainActivity
 import app.questline.bt.Phone
 import app.questline.net.Api
+import app.questline.net.Draft
+import app.questline.net.Files
 import app.questline.net.Line
 import app.questline.net.Refused
 import app.questline.social.*
@@ -34,7 +36,7 @@ object Trial {
     private var job: Job? = null
     /** The emulator on a PC without a graphics card needs far longer than a headset. */
     private val SLOW = if (app.questline.BuildConfig.BUILD_TYPE == "emulator") 8 else 1
-    private const val STEPS = 15
+    private const val STEPS = 16
 
     private suspend fun until(ms: Long, ok: () -> Boolean): Boolean { val end = System.currentTimeMillis() + ms * SLOW; while (System.currentTimeMillis() < end) { if (ok()) return true; delay(50) }; return ok() }
     private suspend fun step(text: String, vararg checks: Check, what: suspend () -> Unit) {
@@ -72,6 +74,15 @@ object Trial {
         Bots.need(1); val b = Bots.lead() ?: return; val chat = Social.dm(b.me.person()) ?: throw Refused("try_again")
         step("The bot texts you", Check.TextIn) { t = System.currentTimeMillis(); val hi = "Test at ${t % 1_000_000}"; b.text(hi); if (until(10_000) { Social.world.value.chats.firstOrNull { it.id == chat }?.last?.body == hi }) Checks.pass(Check.TextIn, took()) }
         step("You text the bot", Check.TextOut) { t = System.currentTimeMillis(); b.heardText = 0; Social.send(chat, "Hello bot"); if (until(10_000) { b.heardText > 0 }) Checks.pass(Check.TextOut, took()) }
+        step("You send the bot a photo and a GIF", Check.Photo, Check.React) {
+            val f = Files.work("test.png"); withContext(Dispatchers.IO) { val b = android.graphics.Bitmap.createBitmap(1600, 900, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFF22304F.toInt()); drawCircle(800f, 450f, 260f, android.graphics.Paint(1).apply { color = 0xFF7AA2FF.toInt() }) }; f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            fun of(kind: String) = Social.notes.value[chat]?.lastOrNull { it.from == Social.me?.id && it.media?.kind == kind }
+            Social.send(chat, listOf(Draft("photo", android.net.Uri.fromFile(f), 1600, 900, 0, f)), "Test photo")
+            if (!until(25_000) { of("photo")?.sent != Sent.Going }) throw Exception("The photo never finished sending"); if (of("photo")?.sent != Sent.Yes) throw Exception(Social.problem.value ?: "The photo didn't send")
+            if (!until(12_000) { Checks.done.value[Check.Photo] != null }) throw Exception("The bot couldn't open it")
+            if (until(8000) { of("photo")?.reactions?.isNotEmpty() == true }) Checks.pass(Check.React, "It reacted to your photo") else Checks.fail(Check.React, "Its reaction didn't arrive")
+            app.questline.home.Pack.all(c).firstOrNull()?.let { g -> Social.send(chat, listOf(Draft("gif", android.net.Uri.fromFile(g), 320, 320, 0, g))); if (!until(20_000) { of("gif")?.reactions?.isNotEmpty() == true }) { Checks.done.update { it - Check.Photo }; Checks.fail(Check.Photo, "The photo worked, but the GIF didn't") } else Checks.pass(Check.Photo, "It opened your photo and your GIF") }
+        }
         step("The bot starts a game", Check.TheirGame) { b.play(false); delay(300); b.play(true); until(10_000) { Social.world.value.friends.firstOrNull { it.id == b.me.id }?.game != null } }
         step("The bot calls you", Check.CallIn) { b.ring(); if (!until(12_000) { Social.ringing.value != null }) throw Exception("It didn't ring"); delay(1500); Social.ringing.value?.let { Room.join(it) }; if (!until(25_000) { live() }) throw Exception("It rang, but didn't connect"); Checks.pass(Check.CallIn, "It rang and connected"); delay(1000); over() }
         step("You call the bot. Listen for it", Check.CallOut) { if (!ring(chat, b.me.name)) throw Exception(Room.ui.value.problem ?: "Didn't connect in 25 s"); Checks.pass(Check.CallOut)

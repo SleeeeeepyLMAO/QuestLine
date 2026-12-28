@@ -69,13 +69,13 @@ fun Welcome(onCode: (String) -> Unit) = Row(Modifier.fillMaxSize().background(C.
     }
     Column(Modifier.width(430.dp).verticalScroll(rememberScrollState()).clip(RoundedCornerShape(30.dp)).background(C.Surface).padding(28.dp)) {
         if (code == null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Bg).padding(5.dp)) { listOf(true to "Create account", false to "Sign in").forEach { (v, label) ->
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (new == v) C.Raised else C.Bg).selectable(new == v, role = Role.Tab) { new = v; wrong = null }.heightIn(min = 50.dp), contentAlignment = Alignment.Center) { Text(label, style = ty.titleMedium, color = if (new == v) C.Text else C.Muted) } } }
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).paint(shade(if (new == v) C.Raised else C.Bg)).selectable(new == v, role = Role.Tab) { new = v; wrong = null }.heightIn(min = 50.dp), contentAlignment = Alignment.Center) { Text(label, style = ty.titleMedium, color = if (new == v) C.Text else C.Muted) } } }
         else { Text("Get back in", style = ty.headlineMedium); Spacer(Modifier.height(4.dp)); Text("Use the recovery code you saved when you made your account.", style = ty.bodyMedium, color = C.Muted) }
         Spacer(Modifier.height(18.dp))
         Field(name, "Username", { name = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '_' || x == '.' } }, max = 20, done = ImeAction.Next)
         code?.let { Spacer(Modifier.height(10.dp)); Field(it, "Recovery code", { v -> code = v.uppercase() }, max = 24, done = ImeAction.Next) }
         Spacer(Modifier.height(10.dp)); Field(pass, if (code != null) "New password" else "Password", { pass = it }, secret = true, max = 72, onDone = ::go)
-        AnimatedVisibility(wrong != null) { Text(wrong.orEmpty(), style = ty.bodyMedium, color = C.End, modifier = Modifier.padding(top = 10.dp)) }
+        val oops = rememberLast(wrong); Reveal(wrong != null) { Text(oops.orEmpty(), style = ty.bodyMedium, color = C.End, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(16.dp))
         Wide(if (busy) "One moment" else if (code != null) "Save new password" else if (new) "Create account" else "Sign in", enabled = !busy && name.length >= 3 && pass.length >= (if (new) 8 else 1)) { go() }
         if (!new || code != null) { Spacer(Modifier.height(4.dp)); TextButton({ code = if (code == null) "" else null; wrong = null }) { Text(if (code == null) "Forgot your password?" else "Back to sign in", style = ty.bodyMedium, color = C.Line) } }
@@ -91,7 +91,8 @@ fun Welcome(onCode: (String) -> Unit) = Row(Modifier.fillMaxSize().background(C.
 
 @Composable
 fun Wide(text: String, enabled: Boolean = true, onClick: () -> Unit) { Box(Modifier.fillMaxWidth()) { val i = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 60.dp).touch(i), enabled, RoundedCornerShape(18.dp), ButtonDefaults.buttonColors(hovered(C.Line, i), C.Bg, C.Raised, C.Muted), interactionSource = i) { Text(text, style = ty.labelLarge) } } }
+    val shape = remember { RoundedCornerShape(18.dp) }; val fill = lit(if (enabled) C.Line else C.Raised, i, enabled); val ink by shade(if (enabled) C.Bg else C.Muted)
+    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 60.dp).touch(i).paint(fill, shape), enabled, shape, clearButton(ink), elevation = null, interactionSource = i) { Text(text, style = ty.labelLarge) } } }
 
 /** Shown once. There's no email to fall back on, so this is the only spare key. */
 @Composable
@@ -121,7 +122,7 @@ fun MakeProfile() = Box(Modifier.fillMaxSize().background(C.Bg).padding(28.dp).i
             Field(name, "Display name", { name = it }, max = 32, done = ImeAction.Next); Spacer(Modifier.height(10.dp))
             Field(user, "Username", { user = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '_' || x == '.' } }, max = 20, lead = "@")
             Text("Friends add you with your username.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)); Swatches(color) { color = it }
-            wrong?.let { Text(it, style = ty.bodyMedium, color = C.End, modifier = Modifier.padding(top = 12.dp)) }; Spacer(Modifier.height(20.dp))
+            val oops = rememberLast(wrong); Reveal(wrong != null) { Text(oops.orEmpty(), style = ty.bodyMedium, color = C.End, modifier = Modifier.padding(top = 12.dp)) }; Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Big(if (busy) "One moment" else "Start", enabled = !busy && user.length >= 3 && name.isNotBlank()) { busy = true; scope.launch { wrong = Social.attempt { Api.rpc("make_profile") { put("username", user); put("name", name.trim()); put("color", color) } }; busy = false } }; Soft("Sign out") { scope.launch { Api.signOut() } } }
         }
     }
@@ -136,7 +137,7 @@ fun FinishProfile(onDone: () -> Unit) = Box(Modifier.fillMaxSize().background(C.
         Column(Modifier.weight(1f)) {
             Text("How should friends see you?", style = ty.headlineLarge); Spacer(Modifier.height(20.dp)); Field(name, "Display name", { name = it }, max = 32)
             Text("This is what shows in calls and chats. You can change it every 7 days.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)); Swatches(color) { color = it }
-            wrong?.let { Text(it, style = ty.bodyMedium, color = C.End, modifier = Modifier.padding(top = 12.dp)) }; Spacer(Modifier.height(22.dp))
+            val oops = rememberLast(wrong); Reveal(wrong != null) { Text(oops.orEmpty(), style = ty.bodyMedium, color = C.End, modifier = Modifier.padding(top = 12.dp)) }; Spacer(Modifier.height(22.dp))
             Big(if (busy) "One moment" else "Start", enabled = !busy) { busy = true; scope.launch { wrong = Social.attempt { Api.rpc("set_color") { put("color", color) }; if (name.isNotBlank()) Api.rpc("first_name") { put("name", name.trim()) } }; busy = false; if (wrong == null) onDone() } }
         }
     }

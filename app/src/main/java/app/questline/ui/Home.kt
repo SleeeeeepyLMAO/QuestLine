@@ -1,7 +1,6 @@
 package app.questline.ui
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -60,8 +59,9 @@ fun PhoneHome(allowed: Boolean, onAsk: () -> Unit, onSettings: () -> Unit, u: Ui
             Tab.entries.forEach { x -> Pill(x, x == tab, if (x == Tab.Messages) t.chats.sumOf { it.unread } else 0, x == Tab.Calls && (u.call.phase != Phase.Idle || l.stage != Stage.Off)) { onTab(x) } }
         }
         Spacer(Modifier.height(16.dp))
+        val step = travel()
         AnimatedContent(tab, Modifier.weight(1f).fillMaxWidth(), label = "tab",
-            transitionSpec = { val d = if (targetState.ordinal > initialState.ordinal) 1 else -1; (fadeIn(tween(180)) + slideInVertically(tween(260)) { d * it / 24 }) togetherWith fadeOut(tween(90)) using SizeTransform(false) }) { x ->
+            transitionSpec = { val d = if (targetState.ordinal > initialState.ordinal) 1 else -1; Motion.page(d * step) using SizeTransform(false) }) { x ->
             when (x) {
                 Tab.Messages -> if (t.chats.isEmpty() && !linked) Connect(u) else Messages(t, s, { onTab(Tab.Notifications) }) { onTab(Tab.Calls) }
                 Tab.Calls -> if (l.local) FaceTimeScreen(l, doors.share) else if (l.stage != Stage.Off && u.call.phase == Phase.Idle) LinkScreen(l, t, doors.share) else if (u.connected == null) Column { Column(Modifier.weight(1f)) { Connect(u) }; Spacer(Modifier.height(16.dp)); LinkCard(l, t, s) } else Calls(u, past, since, l, t, s, doors.share)
@@ -78,11 +78,11 @@ fun Beta() = Text("BETA", style = ty.bodySmall.copy(fontWeight = androidx.compos
 @Composable
 private fun Pill(x: Tab, on: Boolean, unread: Int, live: Boolean, onClick: () -> Unit) {
     val i = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (on) C.Raised else C.Surface, tween(180), label = "pill")
-    Row(Modifier.clip(RoundedCornerShape(14.dp)).background(hovered(bg, i)).selectable(on, i, ripple(), role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(x.icon, null, Modifier.size(20.dp), tint = if (on) C.Line else C.Muted); Spacer(Modifier.width(9.dp)); Text(x.name, style = ty.titleMedium, color = if (on) C.Text else C.Muted, maxLines = 1)
-        if (unread > 0) { Spacer(Modifier.width(8.dp)); Count(unread) }
-        if (live) { Spacer(Modifier.width(8.dp)); Box(Modifier.size(10.dp).clip(CircleShape).background(C.Answer)) }
+    val ink by shade(if (on) C.Line else C.Muted); val word by shade(if (on) C.Text else C.Muted); val count = rememberLast(unread.takeIf { it > 0 }) ?: 0
+    Row(Modifier.clip(RoundedCornerShape(14.dp)).paint(lit(if (on) C.Raised else C.Surface, i)).selectable(on, i, ripple(), role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(x.icon, null, Modifier.size(20.dp), tint = ink); Spacer(Modifier.width(9.dp)); Text(x.name, style = ty.titleMedium, color = word, maxLines = 1)
+        Reveal(unread > 0, enter = fadeIn(Motion.base()) + expandHorizontally(Motion.base()), exit = fadeOut(Motion.quick()) + shrinkHorizontally(Motion.base())) { Row { Spacer(Modifier.width(8.dp)); Count(count) } }
+        Reveal(live, enter = fadeIn(Motion.base()) + expandHorizontally(Motion.base()), exit = fadeOut(Motion.quick()) + shrinkHorizontally(Motion.base())) { Row { Spacer(Modifier.width(8.dp)); Box(Modifier.size(10.dp).clip(CircleShape).background(C.Answer)) } }
     }
 }
 
@@ -90,8 +90,8 @@ private fun Pill(x: Tab, on: Boolean, unread: Int, live: Boolean, onClick: () ->
 private fun Status(u: Ui, t: Inbox) = Column(Modifier.padding(horizontal = 16.dp)) {
     val live = u.connected != null || t.ready
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val dot by animateColorAsState(if (live) C.Answer else if (u.connecting != null) C.Line else C.Muted, label = "dot")
-        Box(Modifier.size(10.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(9.dp))
+        val dot = shade(if (live) C.Answer else if (u.connecting != null) C.Line else C.Muted)
+        Box(Modifier.size(10.dp).clip(CircleShape).paint(dot)); Spacer(Modifier.width(9.dp))
         Text(if (u.connected != null) "Connected" else if (t.ready) "Texts only" else if (u.connecting != null) "Connecting" else "Not connected", style = ty.bodyMedium)
     }
     u.connected?.let { Text(it, style = ty.bodySmall, color = C.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -105,7 +105,7 @@ fun Connect(u: Ui) = Column(Modifier.fillMaxSize().verticalScroll(rememberScroll
         Text("Turn it on in the headset's settings, then come back.", style = ty.bodyLarge, color = C.Muted); return@Column
     }
     Text("Connect your iPhone", style = ty.headlineLarge); Spacer(Modifier.height(18.dp))
-    AnimatedContent(u.connecting, label = "connecting", transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(100)) }) { name ->
+    AnimatedContent(u.connecting, label = "connecting", transitionSpec = { fadeIn(Motion.base()) togetherWith fadeOut(Motion.quick()) }) { name ->
         if (name != null) Row(verticalAlignment = Alignment.CenterVertically) {
             Pulse(C.Line, 64.dp) { Box(Modifier.size(64.dp).clip(CircleShape).background(C.Raised), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PhoneIphone, null, Modifier.size(30.dp), tint = C.Line) } }
             Spacer(Modifier.width(12.dp))
@@ -127,7 +127,7 @@ fun Connect(u: Ui) = Column(Modifier.fillMaxSize().verticalScroll(rememberScroll
     if (u.connecting == null) (if (all) u.devices else phones).forEach { d ->
         key(d.address) {
             val i = remember { MutableInteractionSource() }
-            Row(Modifier.padding(bottom = 10.dp).fillMaxWidth().touch(i).clip(RoundedCornerShape(18.dp)).background(hovered(C.Surface, i)).clickable(i, ripple(), role = Role.Button) { Phone.connect(d.address) }.heightIn(min = 68.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.arrive(Unit, 8.dp).padding(bottom = 10.dp).fillMaxWidth().touch(i).clip(RoundedCornerShape(18.dp)).paint(lit(C.Surface, i)).clickable(i, ripple(), role = Role.Button) { Phone.connect(d.address) }.heightIn(min = 68.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (d.phone) Icons.Rounded.PhoneIphone else Icons.Rounded.Bluetooth, null, tint = C.Line); Spacer(Modifier.width(14.dp))
                 Text(d.name, style = ty.titleMedium, modifier = Modifier.weight(1f)); Text(if (d.paired) "Paired" else "Not paired yet", style = ty.bodyMedium, color = C.Muted)
             }

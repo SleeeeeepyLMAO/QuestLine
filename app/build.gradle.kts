@@ -53,8 +53,8 @@ android {
         applicationId = "app.questline"
         minSdk = 31
         targetSdk = 33   // 33 is what lets the app ask for notifications itself
-        versionCode = 240
-        versionName = "2.4.0"
+        versionCode = 250
+        versionName = "2.5.0"
         manifestPlaceholders["testing"] = "false"
     }
     signingConfigs {
@@ -112,6 +112,9 @@ dependencies {
     implementation("io.getstream:stream-webrtc-android:1.3.8")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    implementation("androidx.media3:media3-transformer:1.4.1")
+    implementation("androidx.media3:media3-effect:1.4.1")
+    implementation("androidx.media3:media3-common:1.4.1")
     "fullImplementation"("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     implementation("com.meta.horizon.platform.sdk:core-kotlin:0.2.2")
     implementation("com.meta.horizon.platform.sdk:notifications-kotlin:0.2.2")

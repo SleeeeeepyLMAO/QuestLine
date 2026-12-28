@@ -163,13 +163,18 @@ class Bot(val me: Robot, private val context: Context, private val n: Int) {
     suspend fun delete() { leave(); line.close(); scope.cancel(); runCatching { Api.post("/functions/v1/account", buildJsonObject { put("action", "delete") }, token()) } }
 
     private suspend fun room() = dm ?: rpc("open_dm") { put("person", me.owner) }.jsonPrimitive.content.also { dm = it }
+    /** Opens a file you sent, with the bot's own pass. Returns its size. */
+    private suspend fun fetch(path: String): Int { val t = token(); return withContext(Dispatchers.IO) { Server.http.newCall(okhttp3.Request.Builder().url(Server.now.value.url + "/storage/v1/object/authenticated/media/" + path).header("apikey", Server.now.value.key).header("Authorization", "Bearer $t").build()).execute().use { if (it.isSuccessful) it.body!!.bytes().size else 0 } } }
     suspend fun text(body: String, chat: String? = null) { val to = chat ?: room(); rpc("send_message") { put("id", UUID.randomUUID().toString()); put("chat", to); put("body", body) } }
     suspend fun ring() { val chat = room(); enter { rpc("start_call") { put("chat", chat) } } }
     suspend fun play(yes: Boolean) { rpc("playing") { put("pkg", if (yes) "com.AnotherAxiom.GorillaTag" else null); put("name", if (yes) "Gorilla Tag" else null) }; Bots.note { copy(game = if (yes) "Gorilla Tag" else null) } }
 
     private suspend fun hear(event: String, d: JsonObject) { when (event) {
         "message" -> { if (d.getValue("from").jsonObject.getValue("id").jsonPrimitive.content != me.owner || !lead) return
-            heardText = System.currentTimeMillis(); Checks.pass(Check.TextOut); val said = d.getValue("body").jsonPrimitive.content; val chat = d.getValue("chat").jsonPrimitive.content; val low = said.lowercase(); delay(900)
+            heardText = System.currentTimeMillis(); Checks.pass(Check.TextOut); val said = d.getValue("body").jsonPrimitive.content; val chat = d.getValue("chat").jsonPrimitive.content; val low = said.lowercase()
+            (d["media"] as? JsonObject)?.let { m -> val kind = m.getValue("kind").jsonPrimitive.content; val size = fetch(m.getValue("path").jsonPrimitive.content); Phone.log("${me.name} opened a $kind of ${size / 1000} KB"); if (size > 500) Checks.pass(Check.Photo, "It opened your $kind")
+                rpc("typing") { put("chat", chat) }; delay(700); rpc("react") { put("id", d.getValue("id")); put("emoji", if (kind == "gif") "😂" else "❤️") }; text(if (kind == "voice") "Got your voice message, ${m["seconds"]?.jsonPrimitive?.content ?: 0} seconds." else "Nice $kind!", chat); return }
+            delay(900)
             when { "call me" in low -> { text("Calling you now.", chat); ring() }; "game" in low -> { play(Bots.ui.value.game == null); text(if (Bots.ui.value.game != null) "I'm in Gorilla Tag now. Look at your friends list." else "I stopped playing.", chat) }
                 "share" in low -> { if (id == null) text("Call me first, then I'll show you my screen.", chat) else { share(true); text("Sharing now.", chat) } }
                 "help" in low -> text("Try: call me, game, share. Anything else and I repeat it.", chat); else -> text("You said: ${said.take(300)}", chat) } }

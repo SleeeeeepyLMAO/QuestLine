@@ -19,6 +19,8 @@ enum class Check(val title: String, val how: String) {
     Friend("Friend request", "Press Friend request, then accept it"),
     TextOut("Your texts arrive", "Text the bot anything"),
     TextIn("The bot's texts arrive", "Text the bot"),
+    Photo("Photos arrive", "Send the bot a photo or GIF"),
+    React("Reactions and typing", "Part of Run every test"),
     CallOut("You call", "Press Call the bot"),
     Again("Calls keep working", "Part of Run every test"),
     Relay("Calls through strict Wi-Fi", "Needs the relay server"),

@@ -59,6 +59,10 @@ Deno.serve(async (r) => {
       // Picture files don't go away with the account by themselves.
       const files = await ask("/storage/v1/object/list/faces", { prefix: me.data.id, limit: 20 });
       if (files.ok && files.data?.length) await ask("/storage/v1/object/faces", { prefixes: files.data.map((f: any) => me.data.id + "/" + f.name) }, secret, secret, "DELETE");
+      for (let i = 0; i < 5; i++) {
+        const sent = await rpc("account_files", { person: me.data.id }); if (!sent.ok || !sent.data?.length) break;
+        if (!(await ask("/storage/v1/object/media", { prefixes: sent.data }, secret, secret, "DELETE")).ok) break;
+      }
       const gone = await ask("/auth/v1/admin/users/" + me.data.id, undefined, secret, secret, "DELETE"); return gone.ok ? reply({ ok: true }) : no("try_again");
     }
     return no("bad_request");

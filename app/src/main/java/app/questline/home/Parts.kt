@@ -37,26 +37,35 @@ import androidx.compose.ui.unit.sp
 import app.questline.social.Person
 import app.questline.social.Talk
 import app.questline.ui.*
+import kotlinx.coroutines.flow.collectLatest
 
 fun hue(i: Int) = Color(Hues[i.coerceIn(0, Hues.lastIndex)].first)
 fun ink(i: Int) = Color(Hues[i.coerceIn(0, Hues.lastIndex)].second)
 
 /** A person: their color, their letter. The ring outside follows their voice. */
 @Composable
-fun Disc(p: Person, size: Dp, modifier: Modifier = Modifier, loud: () -> Float = { 0f }, dot: Color? = null, dim: Boolean = false) = Box(modifier.size(size).semantics { contentDescription = p.name }, contentAlignment = Alignment.Center) {
-    val c = hue(p.color)
+fun Disc(p: Person, size: Dp, modifier: Modifier = Modifier, loud: () -> Float = { 0f }, dot: Color? = null, dim: Boolean = false, smooth: Boolean = false) = Box(modifier.size(size).semantics { contentDescription = p.name }, contentAlignment = Alignment.Center) {
+    val c = hue(p.color); val voice = if (smooth) eased(loud) else loud
     Box(Modifier.fillMaxSize().drawBehind {
-        val v = loud(); val r = this.size.minDimension / 2
+        val v = voice(); val r = this.size.minDimension / 2
         if (v > 0.02f) {
             drawCircle(c.copy(alpha = 0.10f + 0.12f * v), r * (1.12f + 0.34f * v))
             drawCircle(c.copy(alpha = 0.45f + 0.5f * v), r * (1.09f + 0.13f * v), style = Stroke(r * (0.035f + 0.035f * v)))
         }
     }.clip(CircleShape).background(if (dim) c.copy(alpha = 0.55f) else c), contentAlignment = Alignment.Center) {
-        val v by app.questline.net.Pics.version.collectAsState(); val pic = remember(p.photo, v) { app.questline.net.Pics.of(p.photo)?.asImageBitmap() }
-        if (pic != null) Image(pic, null, Modifier.fillMaxSize().graphicsLayer { alpha = if (dim) 0.6f else 1f }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        val v by app.questline.net.Pics.version.collectAsState(); val pic = remember(p.photo, v) { app.questline.net.Pics.of(p.photo)?.asImageBitmap() }; val seen = lateFade(pic != null)
+        if (pic != null) Image(pic, null, Modifier.fillMaxSize().graphicsLayer { alpha = (if (dim) 0.6f else 1f) * seen() }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         else Text(p.letter, style = ty.titleMedium.copy(fontSize = (size.value * 0.42f).sp, lineHeight = (size.value * 0.5f).sp), color = ink(p.color))
     }
     if (dot != null) Box(Modifier.align(Alignment.BottomEnd).offset(-size * 0.03f, -size * 0.03f).size(maxOf(size * 0.24f, 14.dp)).clip(CircleShape).background(C.Bg), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize(0.68f).clip(CircleShape).background(dot)) }
+}
+
+/** Voices are measured a few times a second. This glides between those, and only the ring is drawn again. */
+@Composable
+private fun eased(loud: () -> Float): () -> Float {
+    val raw by rememberUpdatedState(loud); val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { snapshotFlow { raw() }.collectLatest { a.animateTo(it, Motion.quick()) } }
+    return { a.value }
 }
 
 @Composable
@@ -74,7 +83,7 @@ fun TalkDisc(t: Talk, me: String?, size: Dp, now: Long = 0) {
 @Composable
 fun Dot(icon: ImageVector, label: String, size: Dp = 52.dp, color: Color = C.Raised, tint: Color = C.Text, enabled: Boolean = true, onClick: () -> Unit) {
     val i = remember { MutableInteractionSource() }
-    Box(Modifier.size(size).touch(i).clip(CircleShape).background(hovered(color, i)).clickable(i, ripple(), enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.44f), tint = if (enabled) tint else C.Muted) }
+    Box(Modifier.size(size).touch(i).clip(CircleShape).paint(lit(color, i)).clickable(i, ripple(), enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.44f), tint = if (enabled) tint else C.Muted) }
 }
 
 @Composable
@@ -82,9 +91,9 @@ fun Card(modifier: Modifier = Modifier, color: Color = C.Surface, content: @Comp
 
 /** Something on top of the screen that you finish or close. */
 @Composable
-fun Sheet(title: String, onClose: () -> Unit, width: Dp = 540.dp, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(Color(0xCC0B0F15)).clickable(remember { MutableInteractionSource() }, null, onClick = onClose).padding(28.dp).imePadding(), contentAlignment = Alignment.Center) {
+fun Sheet(title: String, onClose: () -> Unit, width: Dp = 540.dp, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().arrive(Unit).background(Color(0xCC0B0F15)).clickable(remember { MutableInteractionSource() }, null, onClick = onClose).padding(28.dp).imePadding(), contentAlignment = Alignment.Center) {
     androidx.activity.compose.BackHandler(onBack = onClose)
-    val s = remember { Animatable(0.94f) }; LaunchedEffect(Unit) { s.animateTo(1f, spring(0.72f, 420f)) }
+    val s = remember { Animatable(0.96f) }; LaunchedEffect(Unit) { s.animateTo(1f, Motion.slow()) }
     Column(Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }.widthIn(max = width).fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(C.Surface).clickable(remember { MutableInteractionSource() }, null) {}.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 26.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text(title, style = ty.headlineMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); Dot(Icons.Rounded.Close, "Close", 48.dp, onClick = onClose) }
         Spacer(Modifier.height(16.dp)); content()
@@ -107,6 +116,13 @@ fun clock(s: Long) = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60,
 @Composable
 fun rememberNow(every: Long = 20_000): Long { var now by remember { mutableLongStateOf(System.currentTimeMillis()) }; LaunchedEffect(every) { while (true) { kotlinx.coroutines.delay(every); now = System.currentTimeMillis() } }; return now }
 
+/** How long a call has been going. On its own, so only these few letters change each second. */
+@Composable
+fun CallTime(since: Long?, waiting: String, before: String = "", modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = ty.bodyMedium, color: Color = C.Muted) {
+    val now = if (since != null) rememberNow(1000) else 0L
+    Text(before + if (since != null) clock((now - since).coerceAtLeast(0) / 1000) else waiting, style = style, color = color, modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
 /** Soft light in your color behind the page. Drawn once, so it costs nothing while you play. */
 fun Modifier.glow(a: Color, b: Color = Color(0xFF3E5BFF)): Modifier = drawBehind {
     drawRect(Brush.radialGradient(listOf(a.copy(alpha = 0.26f), Color.Transparent), Offset(size.width * 0.86f, -size.height * 0.10f), size.width * 0.62f))
@@ -116,6 +132,6 @@ fun Modifier.glow(a: Color, b: Color = Color(0xFF3E5BFF)): Modifier = drawBehind
 /** A game's own icon, or a gamepad when it isn't on this headset. */
 @Composable
 fun GameIcon(pkg: String, size: Dp, modifier: Modifier = Modifier) {
-    val all by app.questline.social.Games.mine.collectAsState(); val pic = remember(all, pkg) { all.firstOrNull { it.pkg == pkg }?.icon?.asImageBitmap() }
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(C.Raised), contentAlignment = Alignment.Center) { if (pic != null) Image(pic, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) else Icon(Icons.Rounded.SportsEsports, null, Modifier.size(size * 0.56f), tint = C.Muted) }
+    val all by app.questline.social.Games.mine.collectAsState(); val pic = remember(all, pkg) { all.firstOrNull { it.pkg == pkg }?.icon?.asImageBitmap() }; val seen = lateFade(pic != null)
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(C.Raised), contentAlignment = Alignment.Center) { if (pic != null) Image(pic, null, Modifier.fillMaxSize().graphicsLayer { alpha = seen() }, contentScale = androidx.compose.ui.layout.ContentScale.Crop) else Icon(Icons.Rounded.SportsEsports, null, Modifier.size(size * 0.56f), tint = C.Muted) }
 }

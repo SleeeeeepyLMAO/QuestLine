@@ -8,7 +8,7 @@ Free calls, chats and screen sharing between Meta Quest 3 and 3S headsets, while
 
 - **Calls:** ring a friend or a whole group, with up to 8 people talking at once. Everyone is a circle with their letter and a ring that moves with their voice
 - **Screen sharing:** show your game with its sound, in Smooth (720p), Balanced (900p) or Sharp (1080p)
-- **Chats:** text one friend or a group of up to 50
+- **Chats:** text one friend or a group of up to 50. Send photos, screenshots, videos and GIFs from the headset's gallery, or a voice message. React, reply, edit, unsend, search, pin and mute
 - **Friends:** add people by username, see which game they're in and press Join to open the same one. Only people you accept can text or call you
 - **Small window:** a compact version with mute, share and leave. It can open by itself when a game starts
 - **Profile pictures:** from your files or the headset's camera

@@ -28,8 +28,8 @@ fun Glance() {
     LaunchedEffect(w.me?.color) { w.me?.let { C.Line = hue(it.color) } }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Row(Modifier.padding(10.dp).clip(RoundedCornerShape(36.dp)).background(C.Bg).padding(horizontal = 26.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (r.on) r.guests.take(4).forEach { g -> Face(g, g.who.name, loud[g.who.id] ?: 0f) }
-            if (me != null) Face(Guest(me, true, r.muted, r.sharing), "You", loud[me.id] ?: 0f)
+            if (r.on) r.guests.take(4).forEach { g -> Face(g, g.who.name) { loud[g.who.id] ?: 0f } }
+            if (me != null) Face(Guest(me, true, r.muted, r.sharing), "You") { loud[me.id] ?: 0f }
             Column(Modifier.widthIn(max = 250.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(if (r.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic, null, Modifier.size(28.dp), tint = if (r.muted) C.End else C.Answer); Spacer(Modifier.width(8.dp)); Text(if (!r.on) "No call" else if (r.muted) "Muted" else "Mic on", style = ty.headlineMedium, maxLines = 1) }
                 Text(if (!r.on) "Your call shows up here" else if (s.knob) "Volume down, then up: " + (if (r.muted) "unmute" else "mute") else r.title, style = ty.bodyLarge, color = C.Muted, maxLines = 2)
@@ -38,7 +38,7 @@ fun Glance() {
     }
 }
 
-@Composable private fun Face(g: Guest, name: String, l: Float) = Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Disc(g.who, 78.dp, loud = { l }, dim = !g.live); Spacer(Modifier.height(14.dp))
+@Composable private fun Face(g: Guest, name: String, loud: () -> Float) = Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Disc(g.who, 78.dp, loud = loud, dim = !g.live); Spacer(Modifier.height(14.dp))
     Row(verticalAlignment = Alignment.CenterVertically) { if (g.muted) Icon(Icons.Rounded.MicOff, "Muted", Modifier.size(18.dp), tint = C.End) else if (g.sharing) Icon(Icons.AutoMirrored.Rounded.ScreenShare, "Sharing", Modifier.size(18.dp), tint = C.Line); Text(name, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

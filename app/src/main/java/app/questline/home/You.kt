@@ -37,7 +37,7 @@ fun Past(w: World, onChat: (String) -> Unit) = Column(Modifier.fillMaxSize()) {
     Text("Calls", style = ty.headlineLarge); Spacer(Modifier.height(16.dp)); w.calls.filter { it.id != Room.ui.value.call?.id }.forEach { Going(it, w) }
     if (w.past.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Empty("No calls yet", "Press the green button on a friend to call them.") }
     else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(w.past, { it.id }) { p -> val c = w.chats.firstOrNull { it.id == p.chat }; val lost = !p.mine && !p.answered || p.state == "missed"
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Surface).padding(horizontal = 16.dp).heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(22.dp)).background(C.Surface).padding(horizontal = 16.dp).heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
             if (c != null) TalkDisc(c, w.me?.id, 48.dp); Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) { Text(c?.title(w.me?.id) ?: "A chat you left", style = ty.titleMedium, color = if (lost) C.End else C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (p.state == "declined") "Declined" else if (lost) "Missed" else if (!p.answered) "No answer" else (if (p.mine) "You called" else "They called") + (p.seconds?.let { ", " + clock(it.toLong()) } ?: ""), style = ty.bodyMedium, color = C.Muted) }
             Text(short(ms(p.at)), style = ty.bodyMedium, color = C.Muted); if (c != null) { Spacer(Modifier.width(16.dp)); Dot(Icons.Rounded.ChatBubble, "Open chat", 48.dp) { onChat(c.id) }; Spacer(Modifier.width(10.dp)); Dot(Icons.Rounded.Call, "Call again", 48.dp, C.Answer, C.Bg) { Room.start(c.id, c.title(w.me?.id)) } } } } }
@@ -65,7 +65,7 @@ fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: (
                 Swatches(me.color) { i -> run("Color changed.") { Api.rpc("set_color") { put("color", i) } } }
             }
         }
-        said?.let { Text(it, style = ty.bodyLarge, color = C.Line, modifier = Modifier.padding(top = 14.dp)) }
+        val told = rememberLast(said); Reveal(said != null) { Text(told.orEmpty(), style = ty.bodyLarge, color = C.Line, modifier = Modifier.padding(top = 14.dp)) }
     }
     Block("Pop-ups") {
         val meta by Pop.meta.collectAsState(); var wait by remember { mutableIntStateOf(0) }

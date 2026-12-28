@@ -49,14 +49,14 @@ fun Contacts(t: Inbox, linked: Boolean, onTab: (Tab) -> Unit) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.weight(1f)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), list) {
-                    items(lines, { if (it is Line.One) "p" + it.p.name else "h" + (it as Line.Head).c }) { x -> when (x) {
+                    items(lines, { if (it is Line.One) "p" + it.p.name else "h" + (it as Line.Head).c }, contentType = { it is Line.One }) { x -> when (x) {
                         is Line.Head -> Text("${x.c}", style = ty.titleMedium, color = C.Line, modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp))
-                        is Line.One -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (x.p.name == pick?.name) C.Raised else C.Bg).clickable(role = Role.Button) { pick = x.p }.heightIn(min = 64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        is Line.One -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).paint(shade(if (x.p.name == pick?.name) C.Raised else C.Bg)).clickable(role = Role.Button) { pick = x.p }.heightIn(min = 64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Face(x.p.name, 44.dp, address = x.p.ways[0]); Spacer(Modifier.width(14.dp)); Text(x.p.name, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     } }
                 }
-                val heads = lines.mapIndexedNotNull { i, x -> (x as? Line.Head)?.let { it.c to i } }
+                val heads = remember(lines) { lines.mapIndexedNotNull { i, x -> (x as? Line.Head)?.let { it.c to i } } }
                 if (heads.size > 4) Column(Modifier.width(40.dp).fillMaxHeight().padding(start = 6.dp), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
                     heads.forEach { (c, i) -> Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { scope.launch { list.scrollToItem(i) } }.semantics { contentDescription = "Jump to $c" }, contentAlignment = Alignment.Center) { Text("$c", style = ty.bodySmall, color = C.Muted) } }
                 }
@@ -65,7 +65,7 @@ fun Contacts(t: Inbox, linked: Boolean, onTab: (Tab) -> Unit) {
         Box(Modifier.weight(0.44f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(C.Surface)) {
             val p = pick
             if (p == null) Empty("Pick someone", "Then text, call or FaceTime them.", Modifier.align(Alignment.Center))
-            else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            else Column(Modifier.fillMaxSize().arrive(p.name, 8.dp).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(10.dp)); Face(p.name, 112.dp, address = p.ways[0]); Spacer(Modifier.height(14.dp))
                 Text(p.name, style = ty.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis); Spacer(Modifier.height(20.dp))
                 p.ways.forEach { a -> Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.Bg).padding(16.dp)) {

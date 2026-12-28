@@ -1,7 +1,5 @@
 package app.questline.home
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -34,11 +32,11 @@ import kotlin.math.sqrt
 @Composable
 fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBack: () -> Unit) = Column(Modifier.fillMaxSize().background(C.Stage).glow(C.Line).padding(20.dp)) {
     val loud by Room.loud.collectAsState(); val videos by Room.videos.collectAsState(); val s by Prefs.now.collectAsState(); val me = w.me?.person ?: return@Column
-    val now = rememberNow(1000); val shown = r.guests.filter { it.sharing }; var pick by remember { mutableStateOf<String?>(null) }; val star = shown.firstOrNull { it.who.id == pick } ?: shown.firstOrNull()
+    val shown = r.guests.filter { it.sharing }; var pick by remember { mutableStateOf<String?>(null) }; val star = shown.firstOrNull { it.who.id == pick } ?: shown.firstOrNull()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(Icons.Rounded.CloseFullscreen, "Back to the app", 48.dp, C.Surface, onClick = onBack); Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) { Text(r.title.ifEmpty { "Call" }, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (r.starting) "Calling" else if (r.since == null) if (r.guests.isEmpty()) "Ringing" else "Connecting" else clock((now - r.since).coerceAtLeast(0) / 1000), style = ty.bodyMedium, color = if (r.since == null) C.Line else C.Muted) }
+            CallTime(r.since.takeIf { !r.starting }, if (r.starting) "Calling" else if (r.guests.isEmpty()) "Ringing" else "Connecting", color = if (r.since == null) C.Line else C.Muted) }
         if (r.picture.isNotEmpty()) Text(r.picture, style = ty.bodySmall, color = C.Muted)
         Spacer(Modifier.width(14.dp)); Soft("Small window", icon = Icons.Rounded.PictureInPictureAlt, color = C.Surface, onClick = onMini)
     }
@@ -52,7 +50,7 @@ fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBa
             val g = r.guests.firstOrNull(); val waiting = r.call?.people?.firstOrNull { it.who.id != me.id }?.who ?: w.chats.firstOrNull { it.id == r.chat }?.takeIf { !it.group }?.other(me.id)
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 val who = g?.who ?: waiting
-                if (who != null) { if (g == null) Pulse(hue(who.color), 176.dp) { Disc(who, 176.dp) } else { Disc(who, 206.dp, loud = { loud[who.id] ?: 0f }, dim = !g.live); Spacer(Modifier.height(46.dp)) }; Text(who.name, style = ty.headlineLarge) }
+                if (who != null) { if (g == null) Pulse(hue(who.color), 176.dp) { Disc(who, 176.dp) } else { Disc(who, 206.dp, loud = { loud[who.id] ?: 0f }, dim = !g.live, smooth = true); Spacer(Modifier.height(46.dp)) }; Text(who.name, style = ty.headlineLarge) }
                 else { Text("Waiting for someone to join", style = ty.headlineMedium) }
                 if (g?.muted == true) Text("Muted", style = ty.bodyLarge, color = C.Muted) else if (g != null && !g.live && r.since != null) Text("Reconnecting", style = ty.bodyLarge, color = C.Line)
             }
@@ -61,7 +59,7 @@ fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBa
             val n = r.guests.size + 1; val cols = ceil(sqrt(n * 1.5)).toInt().coerceIn(2, 4); val rows = ceil(n / cols.toDouble()).toInt(); val h = (maxHeight - 14.dp * (rows - 1)) / rows; val d = minOf(h * 0.44f, 130.dp)
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { (r.guests + Guest(me, true, r.muted, r.sharing)).chunked(cols).forEach { line -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) { line.forEach { g -> Seat(g.who, d, Modifier.width((this@BoxWithConstraints.maxWidth - 14.dp * (cols - 1)) / cols).height(h), { loud[g.who.id] ?: 0f }, g.muted, g.live, g.sharing, g.who.id == me.id) } } } }
         }
-        if (r.micTaken) Text("The game is using the mic, so nobody hears you. Close and reopen the game after the call starts.", style = ty.bodyLarge, color = C.Bg, modifier = Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(16.dp)).background(C.Line).padding(horizontal = 18.dp, vertical = 10.dp))
+        Reveal(r.micTaken, Modifier.align(Alignment.TopCenter), Motion.show, Motion.hide) { Text("The game is using the mic, so nobody hears you. Close and reopen the game after the call starts.", style = ty.bodyLarge, color = C.Bg, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(C.Line).padding(horizontal = 18.dp, vertical = 10.dp)) }
     }
     Spacer(Modifier.height(18.dp))
     Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -74,8 +72,8 @@ fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBa
 }
 
 @Composable
-private fun Seat(p: Person, size: Dp, modifier: Modifier, loud: () -> Float, muted: Boolean, live: Boolean, sharing: Boolean, you: Boolean = false) = Box(modifier.clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.lerp(C.Stage, hue(p.color), 0.09f)), contentAlignment = Alignment.Center) {
-    Disc(p, size, Modifier.offset(y = (-10).dp), loud, dim = !live)
+private fun Seat(p: Person, size: Dp, modifier: Modifier, loud: () -> Float, muted: Boolean, live: Boolean, sharing: Boolean, you: Boolean = false) = Box(modifier.arrive(p.id).clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.lerp(C.Stage, hue(p.color), 0.09f)), contentAlignment = Alignment.Center) {
+    Disc(p, size, Modifier.offset(y = (-10).dp), loud, dim = !live, smooth = true)
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp, start = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { if (muted) { Icon(Icons.Rounded.MicOff, "Muted", Modifier.size(16.dp), tint = C.End); Spacer(Modifier.width(5.dp)) }; if (sharing) { Icon(Icons.AutoMirrored.Rounded.ScreenShare, "Sharing", Modifier.size(16.dp), tint = C.Line); Spacer(Modifier.width(5.dp)) }; Text(if (you) "You" else p.name, style = ty.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
@@ -100,10 +98,10 @@ internal fun Shared(t: VideoTrack, egl: org.webrtc.EglBase? = Room.egl, own: Boo
 
 /** Someone is calling. Covers everything, because it only lasts a few seconds. */
 @Composable
-fun Incoming(c: CallCard, busy: Boolean) = Box(Modifier.fillMaxSize().background(C.Stage).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
+fun Incoming(c: CallCard, busy: Boolean, live: Boolean = true) = Box(Modifier.fillMaxSize().background(C.Stage).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         c.caller?.let { Pulse(hue(it.color), 168.dp) { Disc(it, 168.dp) }; Text(if (c.isGroup) c.group.orEmpty() else it.name, style = ty.headlineLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(40f, androidx.compose.ui.unit.TextUnitType.Sp))) ; Spacer(Modifier.height(6.dp)); Text(if (c.isGroup) "${it.name} started a group call" else "is calling you", style = ty.bodyLarge, color = C.Muted) }
         if (busy) Text("Accepting ends the call you're in.", style = ty.bodyMedium, color = C.Line, modifier = Modifier.padding(top = 8.dp)); Spacer(Modifier.height(36.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(56.dp)) { Round("Decline", Icons.Rounded.CallEnd, C.End, C.Bg, 92.dp) { Social.decline() }; Round("Accept", Icons.Rounded.Call, C.Answer, C.Bg, 92.dp) { Room.join(c) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(56.dp)) { Round("Decline", Icons.Rounded.CallEnd, C.End, C.Bg, 92.dp) { if (live) Social.decline() }; Round("Accept", Icons.Rounded.Call, C.Answer, C.Bg, 92.dp) { if (live) Room.join(c) } }
     }
 }

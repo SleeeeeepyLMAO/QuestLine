@@ -37,18 +37,18 @@ fun Friends(w: World, onChat: (String) -> Unit, onAdd: () -> Unit, onGroup: () -
         if (list.size > 1) { Soft("New group", icon = Icons.Rounded.GroupAdd, onClick = onGroup); Spacer(Modifier.width(12.dp)) }; Big("Add friend", icon = Icons.Rounded.PersonAdd, onClick = onAdd)
     }
     Spacer(Modifier.height(18.dp))
-    w.calls.filter { it.id != Room.ui.value.call?.id }.forEach { c -> Going(c, w) }
-    w.asks.forEach { p -> Row(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Raised).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    w.calls.filter { it.id != Room.ui.value.call?.id }.forEach { c -> key(c.id) { Box(Modifier.arrive(Unit, 8.dp)) { Going(c, w) } } }
+    w.asks.forEach { p -> key(p.id) { Row(Modifier.arrive(Unit, 8.dp).padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Raised).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Disc(p, 52.dp); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { Text(p.name, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("@${p.username} wants to be friends", style = ty.bodyMedium, color = C.Muted) }
-        Soft("No", color = C.Surface) { Social.answer(p, false) }; Spacer(Modifier.width(10.dp)); Big("Accept", C.Answer) { Social.answer(p, true) } } }
+        Soft("No", color = C.Surface) { Social.answer(p, false) }; Spacer(Modifier.width(10.dp)); Big("Accept", C.Answer) { Social.answer(p, true) } } } }
     if (list.isEmpty()) { Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Add your first friend", style = ty.headlineMedium); Spacer(Modifier.height(8.dp)); Text("Type their username, or give them yours:", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(16.dp))
         Text("@${w.me?.username.orEmpty()}", style = ty.headlineLarge, color = C.Line, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(C.Surface).padding(horizontal = 28.dp, vertical = 14.dp)); if (w.asked.isNotEmpty()) { Spacer(Modifier.height(18.dp)); Text("Waiting for ${w.asked.joinToString { it.name }} to accept", style = ty.bodyLarge, color = C.Muted) } } } }
     else LazyVerticalGrid(GridCells.Adaptive(214.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
         val playing = list.filter { it.online(now) && it.game != null }; val rest = list - playing.toSet()
-        items(playing, { "g" + it.id }, span = { GridItemSpan(minOf(2, maxLineSpan)) }) { p -> InGame(p, p.game!!, { scope.launch { Social.dm(p)?.let { Room.start(it, p.name) } } }, { scope.launch { Social.dm(p)?.let(onChat) } }) { about = p } }
-        items(rest, { it.id }) { p -> Tile(p, now, { scope.launch { Social.dm(p)?.let { Room.start(it, p.name) } } }, { scope.launch { Social.dm(p)?.let(onChat) } }) { about = p } }
-        items(w.asked, { "a" + it.id }) { p -> Column(Modifier.clip(RoundedCornerShape(28.dp)).border(1.5.dp, C.Raised, RoundedCornerShape(28.dp)).padding(18.dp).fillMaxWidth().heightIn(min = 226.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Disc(p, 84.dp, dim = true); Spacer(Modifier.height(12.dp)); Text(p.name, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("Asked", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(12.dp)); Soft("Cancel", color = C.Surface) { Social.answer(p, false) } } }
+        items(playing, { "g" + it.id }, span = { GridItemSpan(minOf(2, maxLineSpan)) }, contentType = { "game" }) { p -> Box(Modifier.animateItem(Motion.base(), Motion.slow(), Motion.quick())) { InGame(p, p.game!!, { scope.launch { Social.dm(p)?.let { Room.start(it, p.name) } } }, { scope.launch { Social.dm(p)?.let(onChat) } }) { about = p } } }
+        items(rest, { it.id }, contentType = { "tile" }) { p -> Box(Modifier.animateItem(Motion.base(), Motion.slow(), Motion.quick())) { Tile(p, now, { scope.launch { Social.dm(p)?.let { Room.start(it, p.name) } } }, { scope.launch { Social.dm(p)?.let(onChat) } }) { about = p } } }
+        items(w.asked, { "a" + it.id }, contentType = { "asked" }) { p -> Column(Modifier.animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(28.dp)).border(1.5.dp, C.Raised, RoundedCornerShape(28.dp)).padding(18.dp).fillMaxWidth().heightIn(min = 226.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Disc(p, 84.dp, dim = true); Spacer(Modifier.height(12.dp)); Text(p.name, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("Asked", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(12.dp)); Soft("Cancel", color = C.Surface) { Social.answer(p, false) } } }
     }
     about?.let { p -> androidx.compose.ui.window.Dialog({ about = null }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { About(p, w) { about = null } } }
 }
@@ -70,11 +70,11 @@ private fun InGame(p: Person, g: Playing, onCall: () -> Unit, onText: () -> Unit
 
 @Composable
 private fun Tile(p: Person, now: Long, onCall: () -> Unit, onText: () -> Unit, onMore: () -> Unit) {
-    val i = remember { MutableInteractionSource() }; val on = p.online(now); val hover by i.collectIsHoveredAsState(); val tint = hue(p.color)
-    Box(Modifier.touch(i).clip(RoundedCornerShape(28.dp)).background(hovered(C.Surface, i)).clickable(i, ripple(), role = Role.Button, onClickLabel = "Call ${p.name}", onClick = onCall).fillMaxWidth()) {
+    val i = remember { MutableInteractionSource() }; val on = p.online(now); val hover = i.collectIsHoveredAsState(); val tint = hue(p.color)
+    Box(Modifier.touch(i).clip(RoundedCornerShape(28.dp)).paint(lit(C.Surface, i)).clickable(i, ripple(), role = Role.Button, onClickLabel = "Call ${p.name}", onClick = onCall).fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(74.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = if (on) 0.42f else 0.14f), tint.copy(alpha = if (on) 0.12f else 0.04f)))))
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(100.dp).background(C.Surface, CircleShape), contentAlignment = Alignment.Center) { Disc(p, 90.dp, loud = { if (hover) 0.18f else 0f }, dot = if (on) C.Answer else null, dim = !on) }; Spacer(Modifier.height(10.dp))
+            Box(Modifier.size(100.dp).background(C.Surface, CircleShape), contentAlignment = Alignment.Center) { Disc(p, 90.dp, loud = { if (hover.value) 0.18f else 0f }, dot = if (on) C.Answer else null, dim = !on, smooth = true) }; Spacer(Modifier.height(10.dp))
             Text(p.name, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(ago(ms(p.seen), now), style = ty.bodyMedium, color = if (on) C.Answer else C.Muted); Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Dot(Icons.Rounded.Call, "Call ${p.name}", 54.dp, if (on) C.Answer else C.Raised, if (on) C.Bg else C.Text, onClick = onCall); Dot(Icons.Rounded.ChatBubble, "Text ${p.name}", 54.dp, onClick = onText) }
         }
@@ -95,7 +95,7 @@ fun AddFriend(w: World, onClose: () -> Unit) = Sheet("Add a friend", onClose) {
     var name by remember { mutableStateOf("") }; var said by remember { mutableStateOf<Pair<Boolean, String>?>(null) }; var busy by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
     fun go() { if (name.length < 3 || busy) return; busy = true; scope.launch { said = Social.addFriend(name); if (said?.first == true) name = ""; busy = false } }
     Field(name, "Their username", { name = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '_' || x == '.' }; said = null }, max = 20, lead = "@", onDone = ::go)
-    said?.let { (ok, t) -> Text(t, style = ty.bodyLarge, color = if (ok) C.Answer else C.End, modifier = Modifier.padding(top = 12.dp)) }
+    val told = rememberLast(said); Reveal(said != null) { val (ok, t) = told ?: (true to ""); Text(t, style = ty.bodyLarge, color = if (ok) C.Answer else C.End, modifier = Modifier.padding(top = 12.dp)) }
     Spacer(Modifier.height(16.dp)); Wide(if (busy) "Looking" else "Send request", !busy && name.length >= 3) { go() }
     Spacer(Modifier.height(20.dp)); Text("Yours is @${w.me?.username}. Friends can add you with it.", style = ty.bodyLarge, color = C.Muted)
 }
@@ -129,8 +129,8 @@ fun MakeGroup(w: World, to: Talk?, onClose: () -> Unit, onMade: (String) -> Unit
     LazyColumn(Modifier.weight(1f, false).heightIn(max = 340.dp)) { items(pick, { it.id }) { p -> val sel = p.id in on
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(sel || on.size < room, role = Role.Checkbox) { on = if (sel) on - p.id else on + p.id }.padding(horizontal = 10.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
             Disc(p, 44.dp); Spacer(Modifier.width(14.dp)); Text(p.name, style = ty.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.size(30.dp).clip(CircleShape).background(if (sel) C.Line else C.Raised), contentAlignment = Alignment.Center) { if (sel) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = C.Bg) } } } }
-    wrong?.let { Text(it, style = ty.bodyMedium, color = C.End, modifier = Modifier.padding(top = 10.dp)) }; Spacer(Modifier.height(14.dp))
+            Box(Modifier.size(30.dp).clip(CircleShape).paint(shade(if (sel) C.Line else C.Raised)), contentAlignment = Alignment.Center) { Reveal(sel, enter = Motion.show, exit = Motion.hide) { Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = C.Bg) } } } } }
+    val oops = rememberLast(wrong); Reveal(wrong != null) { Text(oops.orEmpty(), style = ty.bodyMedium, color = C.End, modifier = Modifier.padding(top = 10.dp)) }; Spacer(Modifier.height(14.dp))
     Wide(if (busy) "One moment" else if (to == null) "Create group" else "Add", !busy && on.isNotEmpty() && (to != null || name.isNotBlank())) { busy = true; scope.launch { var id = to?.id.orEmpty()
         wrong = Social.attempt { if (to == null) id = Social.group(name.trim(), on.toList()) else Api.rpc("add_people") { put("chat", to.id); putJsonArray("people") { on.forEach { add(it) } } } }; busy = false; if (wrong == null) { onMade(id); onClose() } } }
 }

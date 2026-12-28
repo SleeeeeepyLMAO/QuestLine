@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         runCatching { Bypass.open() }.onFailure { Phone.log("System access: ${it.message}") }
-        Prefs.load(this); Texts.load(this); Recents.load(this); Server.load(this); Room.load(this); app.questline.net.Pics.load(this); app.questline.social.Games.load(this)
+        Prefs.load(this); Texts.load(this); Recents.load(this); Server.load(this); Room.load(this); app.questline.net.Pics.load(this); app.questline.net.Files.load(this); app.questline.social.Games.load(this)
         if (testing) intent.getStringExtra("server")?.let { Server.pin(Backend(it, intent.getStringExtra("key").orEmpty(), intent.getStringExtra("meta").orEmpty())) }
         Social.load(this); app.questline.social.Keep.load(this); app.questline.dev.Bots.load(this); check()
         val demo = if (testing) intent.getStringExtra("demo") else null
@@ -87,7 +87,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); go(i) }
     override fun onResume() { super.onResume(); popups = Alerts.allowed(this); check(); app.questline.net.Line.nudge(); if (Api.session.value != null) Social.refresh() }
-    override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); Screen.visible = f; popups = Alerts.allowed(this) }
+    override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); Screen.visible = f; popups = Alerts.allowed(this)
+        // Whatever came into the open chat while you looked elsewhere counts as read now.
+        if (f) Social.looking?.let { Social.look(it) } }
     override fun onPause() { Screen.visible = false; super.onPause() }
 
     private fun go(i: Intent) {

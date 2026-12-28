@@ -1,7 +1,6 @@
 package app.questline.ui
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,7 +28,7 @@ import app.questline.proto.Phase
 import kotlinx.coroutines.delay
 
 @Composable
-fun Calls(u: Ui, past: List<Past>, since: Long?, l: LinkState, t: Inbox, s: Settings, onShare: () -> Unit) = AnimatedContent(u.call.phase == Phase.Idle, label = "call", transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(260), 0.97f)) togetherWith fadeOut(tween(120)) }) { idle ->
+fun Calls(u: Ui, past: List<Past>, since: Long?, l: LinkState, t: Inbox, s: Settings, onShare: () -> Unit) = AnimatedContent(u.call.phase == Phase.Idle, label = "call", transitionSpec = { Motion.show togetherWith fadeOut(Motion.quick()) }) { idle ->
     if (idle) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) { Pad(Modifier.width(340.dp).fillMaxHeight()); Column(Modifier.weight(1f).fillMaxHeight()) { LinkCard(l, t, s); Spacer(Modifier.height(16.dp)); History(past, Modifier.weight(1f).fillMaxWidth()) } }
     else Live(u, since, s, onShare)
 }
@@ -52,7 +51,7 @@ private fun Pad(modifier: Modifier) = Column(modifier.verticalScroll(rememberScr
 private fun Keys(onKey: (Char) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     listOf("123", "456", "789", "*0#").forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { row.forEach { k ->
         val i = remember { MutableInteractionSource() }
-        Box(Modifier.size(width = 98.dp, height = 62.dp).touch(i).clip(RoundedCornerShape(20.dp)).background(hovered(C.Surface, i)).clickable(i, ripple(), role = Role.Button) { onKey(k) }, contentAlignment = Alignment.Center) { Text("$k", style = ty.headlineMedium) }
+        Box(Modifier.size(width = 98.dp, height = 62.dp).touch(i).clip(RoundedCornerShape(20.dp)).paint(lit(C.Surface, i)).clickable(i, ripple(), role = Role.Button) { onKey(k) }, contentAlignment = Alignment.Center) { Text("$k", style = ty.headlineMedium) }
     } } }
 }
 
@@ -62,7 +61,7 @@ private fun History(past: List<Past>, modifier: Modifier) = Column(modifier.clip
     if (past.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Empty("No calls yet", "Calls that come in while your iPhone is connected are listed here.") }
     else LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp)) { items(past, { it.time }) { p ->
         val missed = !p.answered && !p.outgoing; val name = Texts.nameFor(p.number) ?: p.number.ifEmpty { "Unknown number" }
-        Row(Modifier.fillMaxWidth().animateItem().clip(RoundedCornerShape(16.dp)).clickable(p.number.isNotEmpty(), role = Role.Button) { Phone.dial(p.number) }.heightIn(min = 68.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(16.dp)).clickable(p.number.isNotEmpty(), role = Role.Button) { Phone.dial(p.number) }.heightIn(min = 68.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (p.outgoing) Icons.AutoMirrored.Rounded.CallMade else if (missed) Icons.AutoMirrored.Rounded.CallMissed else Icons.AutoMirrored.Rounded.CallReceived, if (p.outgoing) "Outgoing" else if (missed) "Missed" else "Incoming", tint = if (missed) C.End else C.Muted)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) { Text(name, style = ty.titleMedium, color = if (missed) C.End else C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (p.answered) clock(p.seconds) else if (missed) "Missed" else "No answer", style = ty.bodyMedium, color = C.Muted) }
@@ -73,6 +72,14 @@ private fun History(past: List<Past>, modifier: Modifier) = Column(modifier.clip
 
 private fun clock(s: Long) = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 
+/** The line that counts. On its own, so the rest of the call isn't built again twice a second. */
+@Composable
+private fun Counting(since: Long?, text: (Long) -> String) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(since) { while (since != null) { now = System.currentTimeMillis(); delay(500) } }
+    Text(text(now), style = ty.titleMedium, color = C.Muted)
+}
+
 @Composable
 private fun Live(u: Ui, since: Long?, s: Settings, onShare: () -> Unit) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(C.Surface).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     val c = u.call; val who = Texts.nameFor(c.number) ?: u.face?.name?.ifEmpty { null } ?: c.name.ifEmpty { c.number }.ifEmpty { "Unknown number" }; val vr = Phone.canVr(u); val named = who != c.number && c.number.isNotEmpty()
@@ -81,9 +88,7 @@ private fun Live(u: Ui, since: Long?, s: Settings, onShare: () -> Unit) = Column
     if (!pad) { if (ringing) Pulse(if (c.phase == Phase.Incoming) C.Answer else C.Line, 112.dp) { Face(who, 112.dp, address = c.number) } else Face(who, 112.dp, Modifier.padding(bottom = 18.dp), c.number) }
     Text(who, style = ty.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (named) Text(c.number, style = ty.bodyLarge, color = C.Muted)
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(since) { while (since != null) { now = System.currentTimeMillis(); delay(500) } }
-    Text(when { pad && typed.isNotEmpty() -> typed; c.phase == Phase.Incoming -> if (u.face == null) "is calling your iPhone" else if (u.face.video) "FaceTime video" else "FaceTime audio"; c.phase == Phase.Dialing -> "Calling…"; c.held -> "On hold"; since != null -> clock(((now - since) / 1000).coerceAtLeast(0)); else -> "" }, style = ty.titleMedium, color = C.Muted)
+    Counting(since) { now -> when { pad && typed.isNotEmpty() -> typed; c.phase == Phase.Incoming -> if (u.face == null) "is calling your iPhone" else if (u.face.video) "FaceTime video" else "FaceTime audio"; c.phase == Phase.Dialing -> "Calling…"; c.held -> "On hold"; since != null -> clock(((now - since) / 1000).coerceAtLeast(0)); else -> "" } }
     Spacer(Modifier.height(22.dp))
     if (c.phase == Phase.Incoming) Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
         Round("Decline", Icons.Rounded.CallEnd, C.End, C.Bg, 88.dp) { Phone.hangUp() }; Round("Accept", if (u.face?.video == true) Icons.Rounded.Videocam else Icons.Rounded.Call, C.Answer, C.Bg, 88.dp) { accept() }
@@ -101,18 +106,18 @@ private fun Live(u: Ui, since: Long?, s: Settings, onShare: () -> Unit) = Column
         }
         if (u.voiceOpen) { Spacer(Modifier.height(16.dp)); Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton({ Phone.volume(-1) }, Modifier.size(52.dp), u.volume > 0) { Icon(Icons.AutoMirrored.Rounded.VolumeDown, "Quieter", tint = C.Muted) }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { (1..CallAudio.LEVELS.lastIndex).forEach { Box(Modifier.size(width = 30.dp, height = 8.dp).clip(CircleShape).background(if (it <= u.volume) C.Line else C.Raised)) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { (1..CallAudio.LEVELS.lastIndex).forEach { Box(Modifier.size(width = 30.dp, height = 8.dp).clip(CircleShape).paint(shade(if (it <= u.volume) C.Line else C.Raised))) } }
             IconButton({ Phone.volume(1) }, Modifier.size(52.dp), u.volume < CallAudio.LEVELS.lastIndex) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Louder", tint = C.Muted) }
         } }
         Text(if (vr) "Share screen moves this call to FaceTime and texts them your link." else "Save your FaceTime link in Settings to share your screen from here.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 16.dp))
-        AnimatedVisibility(u.voiceDropped && !u.voiceOpen) { Column(Modifier.padding(top = 18.dp).widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Reveal(u.voiceDropped && !u.voiceOpen) { Column(Modifier.padding(top = 18.dp).widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("The headset couldn't keep the call's sound", style = ty.titleMedium); Text("Talk on your iPhone, or press Share screen to move this to FaceTime in VR.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Soft("Use the iPhone", icon = Icons.Rounded.PhoneIphone, color = C.Surface) { Phone.talkOnPhone() }
             }
         } }
     }
-    c.waiting?.let { w -> Spacer(Modifier.height(18.dp)); Row(Modifier.clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    c.waiting?.let { w -> Spacer(Modifier.height(18.dp)); Row(Modifier.arrive(w, 8.dp).clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("${Texts.nameFor(w) ?: w} is calling too", style = ty.bodyLarge); Spacer(Modifier.width(18.dp)); Soft("Hold and answer", color = C.Surface) { Phone.swap() }
     } }
 }
