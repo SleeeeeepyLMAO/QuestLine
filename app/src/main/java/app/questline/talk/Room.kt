@@ -108,9 +108,11 @@ object Room {
         if (Link.ui.value.local) FaceTime.close() else if (Link.ui.value.stage != Stage.Off) Link.hangUp()
         val id = Social.me?.id ?: return; val mine = ++turn; me = id
         ui.value = RoomState(chat, title = title, starting = true, gameSound = ui.value.gameSound)
+        val carry = scope.async { withTimeoutOrNull(2500) { Relays.fresh() } }
         scope.launch {
             val card = try { json.decodeFromJsonElement<CallCard>(ask()) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (mine == turn) { ui.value = RoomState(problem = Api.words(e), gameSound = ui.value.gameSound); Social.problem.value = Api.words(e) }; Social.refresh(); return@launch }
             if (mine != turn) { runCatching { Api.rpc("leave_call") { put("call", card.id) } }; return@launch }
+            carry.await()
             LinkService.start(context)
             val before = closed; val last = work.looper.thread; closed = CountDownLatch(1); work = fresh()
             work.post { if (!before.await(2, TimeUnit.SECONDS)) { log("The last call never finished: " + where(last)); forget() }; if (!cleaner.gone(3500)) log("The last call is still being put away") }
@@ -152,7 +154,7 @@ object Room {
     private fun hear(id: String, b: ByteBuffer) { val l = Card.loudness(b.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer()); if (l > (levels[id] ?: 0f)) levels[id] = l }
 
     private fun relays() = listOf(PeerConnection.IceServer.builder(listOf("stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478")).createIceServer()) +
-        (Server.now.value.relays.ifEmpty { listOf(Relay(listOf("turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"), "peerjs", "peerjsp")) }).map { PeerConnection.IceServer.builder(it.urls).setUsername(it.username).setPassword(it.password).createIceServer() }
+        Relays.now.ifEmpty { Server.now.value.relays }.map { PeerConnection.IceServer.builder(it.urls).setUsername(it.username).setPassword(it.password).createIceServer() }
 
     private fun make(who: Person, sess: String, mine: Boolean): Peer {
         peers[who.id]?.let(::drop)
@@ -273,8 +275,8 @@ object Room {
             val cap = ScreenCapturerAndroid(consent, object : MediaProjection.Callback() { override fun onStop() { stopSharing() } })
             val src = f.createVideoSource(false); val h = SurfaceTextureHelper.create("room-screen", egl!!.eglBaseContext); val pace = Pace(src.capturerObserver, q.rate); pacer = pace
             cap.initialize(h, context, pace); cap.startCapture(q.w, q.h, 60)
-            capturer = cap; helper = h; screenSource = src; screen = f.createVideoTrack("screen", src); mine.value = screen; peers.values.forEach { it.sender?.setTrack(screen, false) }
-            sound?.projection = cap.mediaProjection; ui.update { it.copy(sharing = true) }; tune(); tell(); log("Sharing the headset's view at ${q.w}x${q.h}")
+            capturer = cap; helper = h; screenSource = src; screen = f.createVideoTrack("screen", src); val t0 = screen; mine.value = screen; peers.values.forEach { it.sender?.setTrack(screen, false) }
+            sound?.projection = cap.mediaProjection; ui.update { it.copy(sharing = true) }; tune(); tell(); work.postDelayed({ if (screen === t0) tune() }, 1500); log("Sharing the headset's view at ${q.w}x${q.h}")
         }.onFailure { log("Screen sharing: ${it.message}"); Social.problem.value = "Screen sharing didn't start. Try again."; clear() } }
     }
     fun stopSharing() { work.post { if (capturer != null) { clear(); tell(); log("Stopped sharing") } } }

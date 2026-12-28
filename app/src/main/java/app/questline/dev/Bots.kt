@@ -229,7 +229,7 @@ class Bot(val me: Robot, private val context: Context, private val n: Int) {
         if (tell) runCatching { rpc("leave_call") { put("call", old) } } }
 
     private fun make(s: String): PeerConnection { Studio.drop(pc); pc = null; sess = s; set = false; answered = false; early.clear(); sender = null
-        val ice = Server.now.value.relays.ifEmpty { listOf(Relay(listOf("turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"), "peerjs", "peerjsp")) }.map { PeerConnection.IceServer.builder(it.urls).setUsername(it.username).setPassword(it.password).createIceServer() } + PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
+        val ice = app.questline.net.Relays.now.ifEmpty { Server.now.value.relays }.map { PeerConnection.IceServer.builder(it.urls).setUsername(it.username).setPassword(it.password).createIceServer() } + PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
         val config = PeerConnection.RTCConfiguration(ice).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY; bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE; if (Bots.relay.value) iceTransportsType = PeerConnection.IceTransportsType.RELAY }
         return Studio.factory!!.createPeerConnection(config, watch(s))!!.also { pc = it } }
     private fun say(kind: String, more: JsonObjectBuilder.() -> Unit) = line.say(topic, "signal", buildJsonObject { put("to", me.owner); put("from", me.id); put("kind", kind); put("sess", sess); more() })

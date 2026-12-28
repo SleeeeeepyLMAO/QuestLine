@@ -17,6 +17,16 @@ val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNu
 
 @Serializable data class Relay(val urls: List<String>, val username: String = "", val password: String = "")
 
+/** Servers that carry a call when two headsets can't reach each other. The passwords last two days, so they're fetched fresh. */
+object Relays {
+    @Volatile var now: List<Relay> = emptyList(); private set
+    private var at = 0L
+    suspend fun fresh() {
+        val old = System.currentTimeMillis() - at; if (old < (if (now.isEmpty()) 600_000L else 43_200_000L)) return
+        try { now = Api.relays(); at = System.currentTimeMillis() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Phone.log("Relays: ${e.message}") }
+    }
+}
+
 /** Where QuestLine's server lives. Everything in here is public by design. */
 @Serializable data class Backend(val url: String = "", val key: String = "", val metaApp: String = "", val relays: List<Relay> = emptyList()) { val ready get() = url.isNotEmpty() && key.isNotEmpty() }
 

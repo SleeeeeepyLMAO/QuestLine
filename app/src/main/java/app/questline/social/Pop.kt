@@ -39,8 +39,8 @@ object Pop {
     private var linked = ""
     private fun manager(c: Context) = c.getSystemService(NotificationManager::class.java)
 
-    fun channels(c: Context) = manager(c).createNotificationChannels(listOf(NotificationChannel("line", "Staying reachable", NotificationManager.IMPORTANCE_MIN), NotificationChannel("tray", "Already shown by Meta", NotificationManager.IMPORTANCE_LOW),
-        loud("q_calls", "Calls from friends").apply { setSound(null, null) }, loud("q_chat", "Messages"), loud("q_people", "Friend requests and groups")))
+    fun channels(c: Context) = manager(c).also { it.deleteNotificationChannel("q_chat") }.createNotificationChannels(listOf(NotificationChannel("line", "Staying reachable", NotificationManager.IMPORTANCE_MIN), NotificationChannel("tray", "Already shown by Meta", NotificationManager.IMPORTANCE_LOW),
+        loud("q_calls", "Calls from friends").apply { setSound(null, null) }, loud(CHAT, "Messages"), loud("q_people", "Friend requests and groups")))
     private fun loud(id: String, name: String) = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true); lockscreenVisibility = Notification.VISIBILITY_PUBLIC }
 
     /** True when Meta's service took it. */
@@ -60,36 +60,47 @@ object Pop {
 
     private fun intent(c: Context, link: String): PendingIntent = PendingIntent.getActivity(c, link.hashCode(), Intent(Intent.ACTION_VIEW, Uri.parse(link), c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    /** Meta said no because this copy didn't come from its store. That won't change within the hour, so a pop-up shouldn't wait for it. */
+    private var refused = 0L
+    // Goes on counting after a restart, so an old pop-up is never mistaken for a new one.
+    private var number = (System.currentTimeMillis() / 1000 % 1_000_000_000).toInt()
+    private fun drop(c: Context, tag: String, but: Int = -1) { val m = manager(c); runCatching { m.activeNotifications.filter { it.tag == tag && it.id != but }.forEach { m.cancel(tag, it.id) } } }
+
     private fun show(c: Context, channel: String, tag: String, icon: Int, title: String, text: String, button: String, metaIcon: ActionIcon, link: String, who: Person?, call: Boolean = false, buzz: Boolean = true) {
         if (Prefs.now.value.quiet && !link.endsWith("/test")) return
         channels(c)
         scope.launch {
-            // Inside the app you can already see it, so no pop-up on top.
-            val done = !Screen.visible && viaMeta(c, title, text, button, metaIcon, link, tag)
-            // The Android one stays either way, so there's something in the tray and calls can be picked up from it.
-            val b = Notification.Builder(c, if (done || Screen.visible) "tray" else channel).setSmallIcon(icon).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(!call).setOngoing(call).setGroup(tag).setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setCategory(if (call) Notification.CATEGORY_CALL else Notification.CATEGORY_MESSAGE).setContentIntent(intent(c, link))
+            val away = !Screen.visible
+            val b = Notification.Builder(c, if (away) channel else "tray").setSmallIcon(icon).setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(!call).setOngoing(call).setShowWhen(true).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setCategory(if (call) Notification.CATEGORY_CALL else Notification.CATEGORY_MESSAGE).setContentIntent(intent(c, link)).setColor(0xFF7AA2FF.toInt()).apply { @Suppress("DEPRECATION") setPriority(if (away) Notification.PRIORITY_HIGH else Notification.PRIORITY_LOW) }
                 .addAction(Notification.Action.Builder(Icon.createWithResource(c, icon), button, intent(c, link)).build())
             who?.let { b.setLargeIcon(face(it)) }
-            // Quest often doesn't show a notification again when an older one from the same chat is still in the tray.
-            if (!call && !done && !Screen.visible) { manager(c).cancel(tag, 20); delay(120) }
-            if (!call || Social.ringing.value != null) manager(c).notify(tag, 20, b.build())
-            if (!done && !Screen.visible && Prefs.now.value.backup) withContext(Dispatchers.Main) { runCatching { android.widget.Toast.makeText(c, "$title\n${text.take(120)}", android.widget.Toast.LENGTH_LONG).show() } }
+            // Every pop-up is a new one. Quest can stay quiet when an older one only changes its words.
+            val id = if (call) 20 else synchronized(this@Pop) { ++number }
+            if (!call || Social.ringing.value != null) { manager(c).notify(tag, id, b.setGroup("$tag$id").build()); if (!call) drop(c, tag, id) }
             if (buzz) Buzz.once(c)
+            if (!away) return@launch
+            Phone.log("Pop-up: ${state(c, channel)}")
+            val meta = System.currentTimeMillis() - refused > 3_600_000 && viaMeta(c, title, text, button, metaIcon, link, tag)
+            if (!meta) { if ("ntitlement" in Pop.meta.value) refused = System.currentTimeMillis(); if (Prefs.now.value.backup) withContext(Dispatchers.Main) { runCatching { android.widget.Toast.makeText(c, "$title\n${text.take(120)}", android.widget.Toast.LENGTH_LONG).show() } } }
         }
     }
+    /** Why a pop-up might stay hidden. */
+    fun state(c: Context, channel: String = CHAT): String { val m = manager(c); return "allowed ${m.areNotificationsEnabled()}, channel ${m.getNotificationChannel(channel)?.importance}, disturb ${m.currentInterruptionFilter}, in the tray ${runCatching { m.activeNotifications.size }.getOrDefault(-1)}" }
+    /** A new name, because a channel that was once turned down stays that way for good. */
+    private const val CHAT = "q_chat2"
 
-    fun message(c: Context, from: Person, chat: Talk?, text: String) { if (Prefs.now.value.textPopups) show(c, "q_chat", "chat:" + (chat?.id ?: from.id), R.drawable.ic_text, if (chat?.group == true) "${from.name} in ${chat.name}" else from.name, if (Prefs.now.value.hideWords) "New message" else text, "Reply", ActionIcon.Chat, "questline://chat/${chat?.id.orEmpty()}", from) }
+    fun message(c: Context, from: Person, chat: Talk?, text: String) { if (Prefs.now.value.textPopups) show(c, CHAT, "chat:" + (chat?.id ?: from.id), R.drawable.ic_text, if (chat?.group == true) "${from.name} in ${chat.name}" else from.name, if (Prefs.now.value.hideWords) "New message" else text, "Reply", ActionIcon.Chat, "questline://chat/${chat?.id.orEmpty()}", from) }
     fun call(c: Context, k: CallCard) { if (Prefs.now.value.callPopups) show(c, "q_calls", "call", R.drawable.ic_call, if (k.isGroup) k.group.orEmpty() else k.caller?.name.orEmpty(), if (k.isGroup) "${k.caller?.name} started a group call" else "is calling you", "Answer", ActionIcon.Call, "questline://call/${k.id}", k.caller, call = true, buzz = false) }
     fun stopCall(c: Context) = manager(c).cancel("call", 20)
-    fun missed(c: Context, k: CallCard) { if (Prefs.now.value.callPopups) show(c, "q_chat", "missed:" + k.chat, R.drawable.ic_call, if (k.isGroup) k.group.orEmpty() else k.caller?.name.orEmpty(), "Missed call", "Open", ActionIcon.Call, "questline://chat/${k.chat}", k.caller) }
+    fun missed(c: Context, k: CallCard) { if (Prefs.now.value.callPopups) show(c, CHAT, "missed:" + k.chat, R.drawable.ic_call, if (k.isGroup) k.group.orEmpty() else k.caller?.name.orEmpty(), "Missed call", "Open", ActionIcon.Call, "questline://chat/${k.chat}", k.caller) }
     fun friend(c: Context, p: Person, accepted: Boolean) = show(c, "q_people", "friend:" + p.id, R.drawable.ic_bell, p.name, if (accepted) "accepted your friend request" else "@${p.username} wants to be friends", if (accepted) "Open" else "See request", ActionIcon.AddFriend, "questline://friends", p)
     fun added(c: Context, by: Person, name: String, chat: String) = show(c, "q_people", "chat:$chat", R.drawable.ic_text, name, "${by.name} added you to this group", "Open", ActionIcon.Friends, "questline://chat/$chat", by)
     fun playing(c: Context, p: Person) { if (Prefs.now.value.gamePopups) show(c, "q_people", "game:" + p.id, R.drawable.ic_bell, p.name, "is playing ${p.game?.name}", "Join", ActionIcon.Friends, "questline://join/${p.id}", p, buzz = false) }
-    fun test(c: Context) = show(c, "q_chat", "test", R.drawable.ic_bell, "QuestLine", "This is what a pop-up looks like.", "Open", ActionIcon.Check, "questline://settings/test", null)
+    fun test(c: Context) = show(c, CHAT, "test", R.drawable.ic_bell, "QuestLine", "This is what a pop-up looks like.", "Open", ActionIcon.Check, "questline://settings/test", null)
     /** A pop-up is the one thing that surely shows in a game, so it can carry a button for the call too. */
-    fun controls(c: Context) { val r = app.questline.talk.Room.ui.value; show(c, "q_chat", "controls", R.drawable.ic_call, if (r.on) "In a call with ${r.title}" else "Button test", if (r.on) (if (r.muted) "You're muted." else "They can hear you.") else "Press the button and see if your game keeps going.", if (r.on) (if (r.muted) "Unmute" else "Mute") else "Press", ActionIcon.Check, "questline://do/mute", null) }
-    fun clear(c: Context, chat: String) = manager(c).cancel("chat:$chat", 20)
+    fun controls(c: Context) { val r = app.questline.talk.Room.ui.value; show(c, CHAT, "controls", R.drawable.ic_call, if (r.on) "In a call with ${r.title}" else "Button test", if (r.on) (if (r.muted) "You're muted." else "They can hear you.") else "Press the button and see if your game keeps going.", if (r.on) (if (r.muted) "Unmute" else "Mute") else "Press", ActionIcon.Check, "questline://do/mute", null) }
+    fun clear(c: Context, chat: String) = drop(c, "chat:$chat")
 
     private fun face(p: Person): Bitmap = app.questline.net.Pics.ready(p.photo) ?: Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888).also { b ->
         val k = Canvas(b); val h = Hues[p.color.coerceIn(0, Hues.lastIndex)]; val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = h.first.toInt() }; k.drawCircle(96f, 96f, 96f, paint)

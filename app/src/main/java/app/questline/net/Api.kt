@@ -81,6 +81,7 @@ object Api {
         val t = json.decodeFromString<Tokens>(post("/functions/v1/account", buildJsonObject { put("action", action); args() }, at.key)); keep(t); return t.recovery
     }
     suspend fun gifs(words: String, page: Int): Found = json.decodeFromString(post("/functions/v1/gifs", buildJsonObject { put("q", words); put("page", page) }, token()))
+    suspend fun relays(): List<Relay> = json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(Relay.serializer()), post("/functions/v1/relays", buildJsonObject {}, token()).let { json.parseToJsonElement(it) })
     suspend fun newCode(): String = json.decodeFromString<Tokens>(post("/functions/v1/account", buildJsonObject { put("action", "new_code") }, token())).recovery ?: throw Refused("try_again")
     suspend fun deleteAccount() { post("/functions/v1/account", buildJsonObject { put("action", "delete") }, token()); keep(null) }
     suspend fun signOut() { runCatching { post("/auth/v1/logout?scope=local", null, token()) }; keep(null) }

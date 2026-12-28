@@ -9,6 +9,8 @@ import app.questline.bt.Phone
 import app.questline.net.Api
 import app.questline.net.Draft
 import app.questline.net.Files
+import app.questline.net.Relays
+import app.questline.net.Server
 import app.questline.net.Line
 import app.questline.net.Refused
 import app.questline.social.*
@@ -105,7 +107,7 @@ object Trial {
         step("Your turn: let Quest share your screen", Check.Share) { if (!live()) throw Exception("There was no call"); Do.run(c, "share"); if (!until(45_000) { Room.ui.value.sharing }) throw Exception("Sharing wasn't allowed"); if (!until(15_000) { Checks.done.value[Check.Share] != null }) throw Exception("The bot got no picture"); delay(7000); Room.stopSharing(); delay(1500) }
         over()
         step("Calling again and again", Check.Again) { for (i in 1..3) { if (!ring(chat, b.me.name)) { over(); throw Exception("Call $i after the first didn't connect") }; if (i == 1 && !until(9000) { Watching.voice }) { over(); throw Exception("The bot was silent in the next call") }; delay(500); over() }; Checks.pass(Check.Again, "Five in a row") }
-        step("Calling the long way", Check.Relay) { Bots.relay.value = true; val ok = ring(chat, b.me.name); if (ok) until(12_000) { Bots.ui.value.route.startsWith("through") }; val r = Bots.ui.value.route; Bots.relay.value = false; over(); if (ok) Checks.pass(Check.Relay, r.substringAfter(", ").ifEmpty { "Connected" }) else throw Exception("The relay didn't connect") }
+        step("Calling the long way", Check.Relay) { Relays.fresh(); if (Relays.now.isEmpty() && Server.now.value.relays.isEmpty()) throw Exception("No relay is set up yet. Only needed on strict Wi-Fi"); Bots.relay.value = true; val ok = ring(chat, b.me.name); if (ok) until(12_000) { Bots.ui.value.route.startsWith("through") }; val r = Bots.ui.value.route; Bots.relay.value = false; over(); if (ok) Checks.pass(Check.Relay, r.substringAfter(", ").ifEmpty { "Connected" }) else throw Exception("The relay didn't connect") }
         step("Group call with three bots", Check.Group) { Room.start(Bots.group(), "Bot group"); until(35_000) { Room.ui.value.guests.count { it.live } >= 3 }; val n = Room.ui.value.guests.count { it.live }; delay(1500); over(); if (n < 3) { Checks.done.update { it - Check.Group }; throw Exception("$n of 3 bots connected") } else Checks.pass(Check.Group, "4 people") }
         if (Social.me?.photo != null) Checks.pass(Check.Picture)
         game(c, b)
@@ -119,8 +121,8 @@ object Trial {
         step("In ${g.name}", Check.MyGame) {
             val chat = Social.dm(b.me.person()); if (chat != null) Room.start(chat, b.me.name)
             until(20_000) { live() }; if (!Games.open(c, g.pkg)) throw Exception("${g.name} didn't open")
-            delay(18_000); if (!Games.allowed(c) && !app.questline.BuildConfig.STORE) Checks.fail(Check.MyGame, "Turn on usage access under You, Games") else until(8000) { Checks.done.value[Check.MyGame] != null }
-            b.text("This pop-up is part of the test. Look for the card in a moment."); delay(8000)
+            delay(18_000); if (!Games.allowed(c) && !app.questline.BuildConfig.STORE && Checks.done.value[Check.MyGame] == null) Checks.fail(Check.MyGame, "Turn on usage access under You, Games") else until(8000) { Checks.done.value[Check.MyGame] != null }
+            b.text("Pop-up 1 of 2. This is part of the test."); delay(9000); b.text("Pop-up 2 of 2. Look for the card in a moment."); delay(8000)
             val card = Keep.canOverlay(c); if (card) { Keep.card(true); delay(12_000); Over.hide() }
             Room.hangUp()
             runCatching { c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }

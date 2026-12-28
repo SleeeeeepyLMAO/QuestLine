@@ -50,6 +50,7 @@ object Checks {
         appendLine("Live: ${Line.up.value}. Meta pop-ups: ${Pop.meta.value}. Motors: ${Buzz.count(c)}. Usage access: ${Games.allowed(c)}. Game: ${Games.now.value?.name}"); appendLine("Overlay: ${app.questline.social.Keep.overlay.value}"); appendLine(); appendLine("Sound hook: ${app.questline.talk.Tap.works}. Can draw over games: ${app.questline.social.Keep.canOverlay(c)}. Mailbox open: ${Line.hears.value.any { it.startsWith("user:") }}"); appendLine()
         val wifi = runCatching { @Suppress("DEPRECATION") c.getSystemService(android.net.wifi.WifiManager::class.java).connectionInfo.let { "${it.frequency} MHz, ${it.rssi} dBm, ${it.linkSpeed} Mbps" } }.getOrDefault("unknown")
         appendLine("Wi-Fi: $wifi. iPhone link: ${Phone.ui.value.connected != null}. Sound: ${app.questline.talk.Room.soundNow(c)}")
+        appendLine("Pop-ups: ${app.questline.social.Pop.state(c)}. Relays: ${app.questline.net.Relays.now.size}")
         // How well group texts are recognised. Counts only, never names or words.
         app.questline.bt.Texts.ui.value.let { t -> val got = t.chats.flatMap { it.messages }.filter { it.state == app.questline.bt.Delivery.Received }
             appendLine("iPhone: texts ${t.ready}, notifications ${app.questline.bt.Notices.ui.value.step}, chats ${t.chats.size}, groups ${t.chats.count { it.group }}, texts in ${got.size}, without a notification ${got.count { it.loose }}, opened on the iPhone ${got.count { it.seen }}") }
