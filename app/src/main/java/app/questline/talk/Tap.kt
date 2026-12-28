@@ -34,7 +34,9 @@ object Tap {
     @JvmStatic fun recStart(r: AudioRecord, who: Any) { if (!unreal.containsKey(who)) r.startRecording() }
     @JvmStatic fun recState(r: AudioRecord, who: Any): Int = if (unreal.containsKey(who)) AudioRecord.RECORDSTATE_RECORDING else r.recordingState
     @JvmStatic fun recStop(r: AudioRecord, who: Any) { if (!unreal.containsKey(who)) r.stop() }
-    @JvmStatic fun recRead(r: AudioRecord, b: ByteBuffer, size: Int, who: Any): Int { val p = unreal[who] ?: return r.read(b, size); pace(p); return size }
+    /** Starts the real mic over. Android gives it to whoever asked last, so this can win it back from a game. */
+    @Volatile var again = false
+    @JvmStatic fun recRead(r: AudioRecord, b: ByteBuffer, size: Int, who: Any): Int { val p = unreal[who] ?: run { if (again) { again = false; runCatching { r.stop(); r.startRecording() } }; return r.read(b, size) }; pace(p); return size }
     @JvmStatic fun trkPlay(t: AudioTrack, who: Any) { if (!unreal.containsKey(who)) t.play() }
     @JvmStatic fun trkState(t: AudioTrack, who: Any): Int = if (unreal.containsKey(who)) AudioTrack.PLAYSTATE_PLAYING else t.playState
     @JvmStatic fun trkStop(t: AudioTrack, who: Any) { if (!unreal.containsKey(who)) t.stop() }

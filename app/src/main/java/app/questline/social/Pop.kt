@@ -71,6 +71,8 @@ object Pop {
                 .setCategory(if (call) Notification.CATEGORY_CALL else Notification.CATEGORY_MESSAGE).setContentIntent(intent(c, link))
                 .addAction(Notification.Action.Builder(Icon.createWithResource(c, icon), button, intent(c, link)).build())
             who?.let { b.setLargeIcon(face(it)) }
+            // Quest often doesn't show a notification again when an older one from the same chat is still in the tray.
+            if (!call && !done && !Screen.visible) { manager(c).cancel(tag, 20); delay(120) }
             if (!call || Social.ringing.value != null) manager(c).notify(tag, 20, b.build())
             if (!done && !Screen.visible && Prefs.now.value.backup) withContext(Dispatchers.Main) { runCatching { android.widget.Toast.makeText(c, "$title\n${text.take(120)}", android.widget.Toast.LENGTH_LONG).show() } }
             if (buzz) Buzz.once(c)

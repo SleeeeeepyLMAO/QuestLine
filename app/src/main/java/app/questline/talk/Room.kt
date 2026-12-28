@@ -81,6 +81,7 @@ object Room {
     private var pacer: Pace? = null
     private var cleaner = Cleaner("call")
     private var knob: Knob? = null
+    private var silent = 0
     private var beat: Job? = null
     private var before = AudioManager.MODE_NORMAL
     private val levels = java.util.concurrent.ConcurrentHashMap<String, Float>()
@@ -93,6 +94,9 @@ object Room {
     private val strays = HashMap<String, ArrayList<IceCandidate>>()
 
     fun load(c: Context) { context = c.applicationContext }
+    /** Where sound goes and how loud, for reports. */
+    fun soundNow(c: Context): String { val a = c.getSystemService(AudioManager::class.java); fun v(s: Int) = "${a.getStreamVolume(s)}/${a.getStreamMaxVolume(s)}"
+        return "volume ${v(AudioManager.STREAM_MUSIC)}, call volume ${v(AudioManager.STREAM_VOICE_CALL)}, mode ${a.mode}, mic off ${a.isMicrophoneMute}, out " + a.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString { "${it.type}" } + ", in " + a.getDevices(AudioManager.GET_DEVICES_INPUTS).joinToString { "${it.type}" } }
     private fun log(s: String) = Phone.log(s)
 
     /** Calls a chat, or joins the call that's already going there. */
@@ -110,12 +114,12 @@ object Room {
             LinkService.start(context)
             val before = closed; val last = work.looper.thread; closed = CountDownLatch(1); work = fresh()
             work.post { if (!before.await(2, TimeUnit.SECONDS)) { log("The last call never finished: " + where(last)); forget() }; if (!cleaner.gone(3500)) log("The last call is still being put away") }
-            work.post { runCatching { prepare() }.onFailure { log("Call: ${it.message}"); scope.launch { quit("The call couldn't start.") } } }
+            work.post { runCatching { prepare(); log("Sound: " + soundNow(context)) }.onFailure { log("Call: ${it.message}"); scope.launch { quit("The call couldn't start.") } } }
             ui.update { it.copy(call = card, starting = false, guests = card.people.filter { p -> p.who.id != id && p.state == "in" }.map { p -> Guest(p.who) }, title = card.title.takeIf { card.isGroup } ?: title) }
             if (card.here.size <= 1 && Prefs.now.value.ring) Ringer.start(2)
             topic = "call:${card.id}"; var first = true
             Line.join(topic, ready = { work.post { if (mine == turn) { if (first) { first = false; card.here.filter { it.id != id }.forEach(::call) } else tell() } } }) { _, d -> work.post { if (mine == turn) runCatching { hear(d) }.onFailure { log("Call: ${it.message}") } } }
-            beat?.cancel(); beat = launch { while (isActive) { delay(15_000); runCatching { Api.rpc("beat_call") { put("call", card.id) } }.onSuccess { if (it is JsonNull) over(card.id) else people(json.decodeFromJsonElement(it)) } } }
+            silent = 0; beat?.cancel(); beat = launch { while (isActive) { delay(15_000); runCatching { Api.rpc("beat_call") { put("call", card.id) } }.onSuccess { if (it is JsonNull) over(card.id) else people(json.decodeFromJsonElement(it)) } } }
             launch { while (mine == turn && ui.value.on) { delay(80); val now = levels.toMap(); loud.update { old -> now.mapValues { (k, v) -> Card.follow(old[k] ?: 0f, v) } }; levels.keys.forEach { levels[it] = 0f } } }
             launch { while (mine == turn && ui.value.on) { delay(3000); work.post { check() } } }
             launch { delay(15_000); if (mine == turn && ui.value.since == null && ui.value.guests.isNotEmpty()) { val t = work.looper.thread; var free = false; work.post { free = true; log("Still connecting: live line ${Line.up.value}, " + peers.values.joinToString { p -> "${p.who.name} ${if (p.mine) "asked ${p.tries}x" else "was asked"}, answered ${p.ready}, ${runCatching { "${p.pc.signalingState()} ${p.pc.iceConnectionState()}" }.getOrNull()}" }.ifEmpty { "nobody to connect to" }) }; delay(2500); if (!free) log("The call is stuck: " + where(t)) } }
@@ -143,7 +147,7 @@ object Room {
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(device).setVideoEncoderFactory(DefaultVideoEncoderFactory(e.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(e.eglBaseContext)).createPeerConnectionFactory()
         voiceSource = factory!!.createAudioSource(MediaConstraints()); voice = factory!!.createAudioTrack("voice", voiceSource)
         val am = context.getSystemService(AudioManager::class.java); before = am.mode; am.mode = AudioManager.MODE_IN_COMMUNICATION
-        knob = Knob(context) { mute(); if (ui.value.muted) Ringer.low() else Ringer.chirp() }.also { it.start() }
+        knob = Knob(context) { if (app.questline.dev.Trial.ui.value.on) return@Knob; mute(); log(if (ui.value.muted) "Muted with the volume buttons" else "Unmuted with the volume buttons"); if (ui.value.muted) Ringer.low() else Ringer.chirp() }.also { it.start() }
     }
     private fun hear(id: String, b: ByteBuffer) { val l = Card.loudness(b.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer()); if (l > (levels[id] ?: 0f)) levels[id] = l }
 
@@ -246,7 +250,11 @@ object Room {
 
     private fun check() {
         val rec = context.getSystemService(AudioManager::class.java).activeRecordingConfigurations.filter { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
-        val taken = rec.isNotEmpty() && rec.all { it.isClientSilenced }; if (taken != ui.value.micTaken) { log(if (taken) "Another app has the mic" else "The mic is back"); ui.update { it.copy(micTaken = taken) } }
+        val taken = rec.isNotEmpty() && rec.all { it.isClientSilenced }; val quiet = raw == 0f && Tap.works && app.questline.BuildConfig.BUILD_TYPE != "emulator"; raw = 0f
+        // The mic gives pure zeros when Quest hands it to someone else, even before Android says so. A quiet room never does.
+        if (taken || quiet) { if (++silent in setOf(1, 2, 4, 7, 11)) Tap.again = true } else silent = 0
+        val lost = taken || silent >= 3
+        if (lost != ui.value.micTaken) { log(if (lost) "Another app has the mic: " + context.getSystemService(AudioManager::class.java).activeRecordingConfigurations.joinToString { "source ${it.clientAudioSource}${if (it.isClientSilenced) " silenced" else ""}" } + ", game ${app.questline.social.Games.now.value?.name}" else "The mic is back"); ui.update { it.copy(micTaken = lost) } }
         val p = peers.values.firstOrNull { it.pc.connectionState() == PeerConnection.PeerConnectionState.CONNECTED }
         if (p == null || (!ui.value.sharing && ui.value.guests.none { it.sharing })) { if (ui.value.picture.isNotEmpty()) ui.update { it.copy(picture = "") }; return }
         p.pc.getStats { r -> val all = r.statsMap.values; val s = if (ui.value.sharing) all.filter { it.type == "outbound-rtp" && it.members["kind"] == "video" }.firstOrNull() else all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "video" }

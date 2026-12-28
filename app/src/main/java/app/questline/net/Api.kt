@@ -24,6 +24,10 @@ class Refused(val code: String) : Exception(code)
 @Serializable data class Session(val access: String, val refresh: String, val until: Long)
 @Serializable internal data class Tokens(val access_token: String = "", val refresh_token: String = "", val expires_in: Long = 3600, val recovery: String? = null)
 
+/** A GIF from the internet. [small] is the light one for looking around. */
+@Serializable data class Gif(val url: String, val w: Int = 0, val h: Int = 0, val small: String, val title: String = "")
+@Serializable data class Found(val gifs: List<Gif> = emptyList(), val more: Boolean = false)
+
 object Api {
     val session = MutableStateFlow<Session?>(null)
     private val mutex = Mutex()
@@ -76,6 +80,7 @@ object Api {
     suspend fun enter(action: String, args: JsonObjectBuilder.() -> Unit): String? {
         val t = json.decodeFromString<Tokens>(post("/functions/v1/account", buildJsonObject { put("action", action); args() }, at.key)); keep(t); return t.recovery
     }
+    suspend fun gifs(words: String, page: Int): Found = json.decodeFromString(post("/functions/v1/gifs", buildJsonObject { put("q", words); put("page", page) }, token()))
     suspend fun newCode(): String = json.decodeFromString<Tokens>(post("/functions/v1/account", buildJsonObject { put("action", "new_code") }, token())).recovery ?: throw Refused("try_again")
     suspend fun deleteAccount() { post("/functions/v1/account", buildJsonObject { put("action", "delete") }, token()); keep(null) }
     suspend fun signOut() { runCatching { post("/auth/v1/logout?scope=local", null, token()) }; keep(null) }
@@ -122,6 +127,7 @@ object Api {
         "name_wait" -> "You can change your display name once every 7 days."
         "username_wait" -> "You can change your username once every 30 days."
         "nobody" -> "Pick at least one friend."
+        "no_gifs" -> "GIF search isn't switched on yet."
         "not_yours" -> "You aren't in that chat anymore."
         else -> if (e is IOException) "Can't reach the internet. Check the headset's Wi-Fi." else "That didn't work. Try again."
     }

@@ -45,6 +45,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        // In a call Android would move the volume buttons to another sound, and friends would stay quiet.
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         runCatching { Bypass.open() }.onFailure { Phone.log("System access: ${it.message}") }
         Prefs.load(this); Texts.load(this); Recents.load(this); Server.load(this); Room.load(this); app.questline.net.Pics.load(this); app.questline.net.Files.load(this); app.questline.social.Games.load(this)
         if (testing) intent.getStringExtra("server")?.let { Server.pin(Backend(it, intent.getStringExtra("key").orEmpty(), intent.getStringExtra("meta").orEmpty())) }

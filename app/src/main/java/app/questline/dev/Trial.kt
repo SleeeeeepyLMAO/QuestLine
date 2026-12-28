@@ -85,17 +85,22 @@ object Trial {
         }
         step("The bot starts a game", Check.TheirGame) { b.play(false); delay(300); b.play(true); until(10_000) { Social.world.value.friends.firstOrNull { it.id == b.me.id }?.game != null } }
         step("The bot calls you", Check.CallIn) { b.ring(); if (!until(12_000) { Social.ringing.value != null }) throw Exception("It didn't ring"); delay(1500); Social.ringing.value?.let { Room.join(it) }; if (!until(25_000) { live() }) throw Exception("It rang, but didn't connect"); Checks.pass(Check.CallIn, "It rang and connected"); delay(1000); over() }
+        val am = c.getSystemService(android.media.AudioManager::class.java); val music = android.media.AudioManager.STREAM_MUSIC; val loud = am.getStreamVolume(music); val want = am.getStreamMaxVolume(music) * 6 / 10
+        // A quiet headset would look like a silent bot. Your own volume comes back after this part.
+        if (loud < want) runCatching { am.setStreamVolume(music, want, 0) }
         step("You call the bot. Listen for it", Check.CallOut) { if (!ring(chat, b.me.name)) throw Exception(Room.ui.value.problem ?: "Didn't connect in 25 s"); Checks.pass(Check.CallOut)
             // One call is enough for sound, muting and both pictures.
             if (!until(9000) { Watching.voice }) Checks.fail(Check.Speaker, "No sound arrived from the bot") else Checks.pass(Check.Speaker, "Its voice arrives") }
         step("Talking to the bot", Check.Mic, Check.Mute) {
             if (!live()) throw Exception("There was no call"); until(12_000) { !Studio.parrot.speaking }; delay(1200)
-            Room.raw = 0f; delay(1500); val mic = Room.raw
+            if (Room.ui.value.muted) Room.mute()
+            var mic = 0f; for (i in 1..20) { mic = maxOf(mic, Room.raw); if (mic > 0f && !Room.ui.value.micTaken) break; delay(500) }
             val before = Studio.parrot.repeats; val ms = talk(c); val heard = until(ms + 6000) { Studio.parrot.repeats > before }; Room.stand = null
-            if (!heard) Checks.fail(Check.Mic, "Nothing you said arrived") else if (mic == 0f) Checks.fail(Check.Mic, if (Room.ui.value.micTaken) "Another app has the mic" else "The headset's mic gives silence") else Checks.pass(Check.Mic, "It heard you and said it back")
+            if (!heard) Checks.fail(Check.Mic, "Nothing you said arrived") else if (mic == 0f) Checks.fail(Check.Mic, Games.now.value?.let { "${it.name} is holding the mic. Close it and try again" } ?: "Quest gives QuestLine silence. Check that the mic isn't muted in Quick Settings") else Checks.pass(Check.Mic, "It heard you and said it back")
             until(8000) { !Studio.parrot.speaking }; delay(1200)
             if (!Room.ui.value.muted) Room.mute(); delay(900); Studio.parrot.peak = 0f; delay(talk(c) * SLOW + 500); val leak = Studio.parrot.peak; Room.stand = null; Room.mute()
             if (!heard) Checks.fail(Check.Mute, "Can't tell, it didn't hear you either way") else if (leak > 0.03f) Checks.fail(Check.Mute, "Your voice got through") else Checks.pass(Check.Mute, "It heard nothing") }
+        if (loud < want) runCatching { am.setStreamVolume(music, loud, 0) }
         step("The bot shares its screen", Check.See) { if (!live()) throw Exception("There was no call"); b.share(true); until(15_000) { Checks.done.value[Check.See] != null }; delay(1500); b.share(false) }
         step("Your turn: let Quest share your screen", Check.Share) { if (!live()) throw Exception("There was no call"); Do.run(c, "share"); if (!until(45_000) { Room.ui.value.sharing }) throw Exception("Sharing wasn't allowed"); if (!until(15_000) { Checks.done.value[Check.Share] != null }) throw Exception("The bot got no picture"); delay(7000); Room.stopSharing(); delay(1500) }
         over()

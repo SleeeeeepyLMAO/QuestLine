@@ -40,7 +40,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.questline.net.Api
 import app.questline.net.Draft
+import app.questline.net.Gif
 import app.questline.net.Files
 import app.questline.ui.*
 import kotlinx.coroutines.*
@@ -48,7 +50,7 @@ import kotlinx.coroutines.*
 /** One picture or video on this headset. */
 data class Shot(val uri: Uri, val video: Boolean, val gif: Boolean, val seconds: Int, val place: String, val w: Int, val h: Int)
 
-private enum class Kind(val label: String) { All("Everything"), Screens("Screenshots"), Clips("Videos"), Gifs("GIFs"), Pack("QuestLine GIFs") }
+private enum class Kind(val label: String) { All("Everything"), Screens("Screenshots"), Clips("Videos"), Find("Search GIFs"), Pack("QuestLine GIFs"), Gifs("My GIFs") }
 
 internal val galleryRights: Array<String> = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 
@@ -89,7 +91,8 @@ fun Gallery(onClose: () -> Unit, onSend: (List<Draft>, String) -> Unit) = Sheet(
     }
     Spacer(Modifier.height(14.dp))
     val box = Modifier.fillMaxWidth().weight(1f, false).height(400.dp)
-    if (kind == Kind.Pack) LazyVerticalGrid(GridCells.Adaptive(132.dp), box, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(pack, { it.path }) { f ->
+    if (kind == Kind.Find) Online(box) { d -> onSend(listOf(d), text); onClose() }
+    else if (kind == Kind.Pack) LazyVerticalGrid(GridCells.Adaptive(132.dp), box, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(pack, { it.path }) { f ->
         val i = remember { MutableInteractionSource() }
         Box(Modifier.aspectRatio(1f).touch(i).clip(RoundedCornerShape(16.dp)).background(C.Raised).clickable(i, ripple(), role = Role.Button) { onSend(listOf(Draft("gif", Uri.fromFile(f), 320, 320, 0, f)), text); onClose() }.semantics { contentDescription = "Send " + f.nameWithoutExtension }) { Moving(f, Modifier.fillMaxSize()) } } }
     else if (!allowed) Column(box, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -101,9 +104,29 @@ fun Gallery(onClose: () -> Unit, onSend: (List<Draft>, String) -> Unit) = Sheet(
         else LazyVerticalGrid(GridCells.Adaptive(150.dp), box, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(show, { it.uri.toString() }) { s ->
             Tile(s, picked.indexOf(s), Modifier.animateItem()) { wrong = null; if (s in picked) picked = picked - s else if (picked.size < 10) picked = picked + s else wrong = "You can send 10 at a time." } } } }
     wrong?.let { Text(it, style = ty.bodyLarge, color = C.End, modifier = Modifier.padding(top = 10.dp)) }
-    AnimatedVisibility(picked.isNotEmpty() && kind != Kind.Pack) { Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    AnimatedVisibility(picked.isNotEmpty() && kind != Kind.Pack && kind != Kind.Find) { Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Field(text, "Add a message", { text = it }, Modifier.weight(1f), max = 1000); Spacer(Modifier.width(12.dp))
         Big(if (picked.size > 1) "Send ${picked.size}" else "Send", icon = Icons.AutoMirrored.Rounded.Send) { onSend(picked.map(::draft), text); onClose() } } }
+}
+
+/** GIFs from the internet, by KLIPY. What's popular shows until you type. */
+@Composable
+private fun Online(box: Modifier, onPick: (Draft) -> Unit) = Column(box) {
+    val scope = rememberCoroutineScope(); var words by remember { mutableStateOf("") }; var got by remember { mutableStateOf<List<Gif>?>(null) }; var more by remember { mutableStateOf(false) }; var page by remember { mutableIntStateOf(1) }; var wrong by remember { mutableStateOf<String?>(null) }; var taking by remember { mutableStateOf<String?>(null) }
+    suspend fun load(p: Int) { try { val f = Api.gifs(words.trim(), p); page = p; more = f.more; got = (if (p == 1) f.gifs else got.orEmpty() + f.gifs).distinctBy { it.url }; wrong = null } catch (e: CancellationException) { throw e } catch (e: Exception) { wrong = Api.words(e); if (got == null) got = emptyList() } }
+    LaunchedEffect(words) { if (words.isNotEmpty()) delay(450); got = null; load(1) }
+    Field(words, "Search KLIPY", { words = it }, max = 60); Spacer(Modifier.height(10.dp))
+    val l = got; val state = rememberLazyGridState()
+    LaunchedEffect(state, l?.size) { snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { if (l != null && more && it >= l.size - 4) { more = false; load(page + 1) } } }
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (l == null) CircularProgressIndicator(Modifier.align(Alignment.Center), color = C.Line)
+        else if (l.isEmpty()) Text(wrong ?: "No GIFs for that. Try other words.", style = ty.bodyLarge, color = C.Muted, modifier = Modifier.align(Alignment.Center))
+        else LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(l, { it.url }) { g ->
+            val i = remember { MutableInteractionSource() }; val f by produceState<java.io.File?>(null, g.small) { value = Files.web(g.small) }
+            Box(Modifier.aspectRatio(1f).touch(i).clip(RoundedCornerShape(14.dp)).background(C.Raised).clickable(i, ripple(), enabled = taking == null, role = Role.Button) { taking = g.url; scope.launch { val full = Files.web(g.url); taking = null; if (full != null) onPick(Draft("gif", Uri.fromFile(full), g.w, g.h, 0, full)) else wrong = "That GIF didn't load. Try another one." } }.semantics { contentDescription = g.title.ifEmpty { "GIF" } }, contentAlignment = Alignment.Center) {
+                f?.let { Moving(it, Modifier.fillMaxSize(), most = 260) }; if (taking == g.url) CircularProgressIndicator(Modifier.size(34.dp), color = C.Line) } } }
+    }
+    Text(if (l.isNullOrEmpty() || wrong == null) "Powered by KLIPY" else wrong!!, style = ty.bodySmall, color = if (wrong != null && !l.isNullOrEmpty()) C.End else C.Muted, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable

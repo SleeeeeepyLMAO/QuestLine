@@ -61,6 +61,14 @@ object Files {
         }.getOrElse { if (it is CancellationException) throw it; null } }
     }
 
+    /** A picture from KLIPY, kept for a while so looking around stays quick. */
+    suspend fun web(url: String): File? {
+        if (!url.startsWith("https://static.klipy.com/") && !(app.questline.BuildConfig.BUILD_TYPE == "emulator" && url.startsWith("http://10.0.2.2:"))) return null
+        val to = File(folder, "web-" + url.hashCode().toUInt().toString(16) + "-" + url.substringAfterLast('/').takeLast(40)); if (to.length() > 0) return to
+        return locks.getOrPut(url) { Mutex() }.withLock { if (to.length() > 0) to else try { withContext(Dispatchers.IO) { http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) return@use null
+            val part = File(to.path + ".part"); part.outputStream().use { o -> r.body!!.byteStream().copyTo(o) }; if (part.renameTo(to)) to else null } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
+    }
+
     private suspend fun put(chat: String, f: File, type: String, onPart: (Float) -> Unit = {}): String {
         val me = Social.me?.id ?: throw Refused("signed_out"); val ext = mapOf("image/jpeg" to "jpg", "image/gif" to "gif", "image/webp" to "webp", "video/mp4" to "mp4", "audio/mp4" to "m4a").getValue(type)
         val path = "$chat/$me/${UUID.randomUUID()}.$ext"; val t = Api.token()
