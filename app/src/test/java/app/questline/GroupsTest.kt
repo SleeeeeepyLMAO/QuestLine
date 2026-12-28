@@ -26,9 +26,16 @@ class GroupsTest {
         val group = h("Jake", "Game night", "lol"); val alone = h("Jake", "", "yo")
         assertSame(group, Groups.pick(listOf(alone, group), listOf("Jake"), "lol", 3000))
         assertSame(alone, Groups.pick(listOf(alone, group), listOf("Jake"), "yo", 3000))
-        assertNull("someone else wrote it", Groups.pick(listOf(group), listOf("Mom"), "lol", 3000))
+        assertNull("someone else wrote it", Groups.pick(listOf(group), listOf("Mom"), "lol", 30_000))
         assertNull("too long ago", Groups.pick(listOf(group), listOf("Jake"), "lol", 900_000))
         assertNull("could be either chat", Groups.pick(listOf(group, h("Jake", "Family", "lol", 2000)), listOf("Jake"), "lol", 1500))
+    }
+
+    @Test fun nicknamesStillMatch() {
+        val g = h("Jakey", "Game night", "see you at eight", 5000)
+        assertSame("same words, same moment", g, Groups.pick(listOf(g), listOf("Jake Smith"), "see you at eight", 6000))
+        assertNull("too far apart", Groups.pick(listOf(g), listOf("Jake Smith"), "see you at eight", 30_000))
+        assertNull("two people said it", Groups.pick(listOf(g, h("Mom", "", "see you at eight", 5500)), listOf("Jake Smith"), "see you at eight", 6000))
     }
 
     @Test fun matchesCutOffText() {

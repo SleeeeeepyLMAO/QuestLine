@@ -49,7 +49,7 @@ object Social {
     fun begin() {
         if (Api.session.value == null) return
         Line.open(); refresh(); Games.start(context)
-        if (ticking == null) ticking = scope.launch { while (isActive) { delay(60_000); refresh() } }
+        if (ticking == null) ticking = scope.launch { while (isActive) { delay(if (mailbox?.let { "user:$it" in Line.hears.value } == true) 60_000 else 10_000); refresh() } }
     }
 
     private fun forget() {
@@ -74,7 +74,8 @@ object Social {
     private fun listen(id: String) {
         if (mailbox == id) return
         mailbox = id; LineService.start(context)
-        Line.join("user:$id") { event, data -> scope.launch { runCatching { hear(event, data) }.onFailure { Phone.log("$event: ${it.message}") } } }
+        // Whatever came while the line was down, a ringing call too, is picked up as soon as it's back.
+        Line.join("user:$id", { scope.launch { refresh() } }) { event, data -> scope.launch { runCatching { hear(event, data) }.onFailure { Phone.log("$event: ${it.message}") } } }
     }
 
     private fun hear(event: String, d: JsonObject) {

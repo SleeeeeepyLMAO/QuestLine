@@ -18,25 +18,28 @@ val keys = Properties().apply {
 
 /**
  * The call library has a setting for changing the mic's sound before it's sent, but this version never uses it.
- * This adds the missing call, so muting, game sound and the test bot's voice work. See talk/Tap.kt.
+ * This adds the missing call, and sends every use of the mic and speakers through talk/Tap.kt, so muting, game
+ * sound and the test bots work.
  */
 abstract class MicTap : AsmClassVisitorFactory<InstrumentationParameters.None> {
-    override fun isInstrumentable(classData: ClassData) = classData.className == "org.webrtc.audio.WebRtcAudioRecord\$AudioRecordThread"
-    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor = object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
-        override fun visitMethod(access: Int, name: String, desc: String, sig: String?, ex: Array<out String>?): MethodVisitor {
-            val next = super.visitMethod(access, name, desc, sig, ex); if (name != "run") return next
-            return object : MethodVisitor(Opcodes.ASM9, next) {
-                override fun visitMethodInsn(op: Int, owner: String, n: String, d: String, itf: Boolean) {
-                    if (n == "nativeDataIsRecorded") {
-                        val rec = "org/webrtc/audio/WebRtcAudioRecord"
-                        fun field(f: String, type: String) { super.visitVarInsn(Opcodes.ALOAD, 0); super.visitFieldInsn(Opcodes.GETFIELD, "$rec\$AudioRecordThread", "this\$0", "L$rec;"); super.visitFieldInsn(Opcodes.GETFIELD, rec, f, type) }
-                        super.visitVarInsn(Opcodes.ALOAD, 0); super.visitFieldInsn(Opcodes.GETFIELD, "$rec\$AudioRecordThread", "this\$0", "L$rec;")
-                        field("audioRecord", "Landroid/media/AudioRecord;"); field("byteBuffer", "Ljava/nio/ByteBuffer;")
-                        super.visitMethodInsn(Opcodes.INVOKESTATIC, "app/questline/talk/Tap", "recorded", "(Ljava/lang/Object;Landroid/media/AudioRecord;Ljava/nio/ByteBuffer;)V", false)
+    override fun isInstrumentable(classData: ClassData) = classData.className.removePrefix("org.webrtc.audio.") in setOf("WebRtcAudioRecord", "WebRtcAudioRecord\$AudioRecordThread", "WebRtcAudioTrack", "WebRtcAudioTrack\$AudioTrackThread")
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor {
+        val self = classContext.currentClassData.className.replace('.', '/'); val main = self.substringBefore('$')
+        val tap = "app/questline/talk/Tap"; val rec = "android/media/AudioRecord"; val trk = "android/media/AudioTrack"
+        val swap = mapOf("$rec.startRecording" to "recStart", "$rec.getRecordingState" to "recState", "$rec.stop" to "recStop", "$rec.read" to "recRead", "$trk.play" to "trkPlay", "$trk.getPlayState" to "trkState", "$trk.stop" to "trkStop", "$trk.write" to "trkWrite")
+        return object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            override fun visitMethod(access: Int, name: String, desc: String, sig: String?, ex: Array<out String>?): MethodVisitor {
+                val next = super.visitMethod(access, name, desc, sig, ex); if (access and Opcodes.ACC_STATIC != 0) return next
+                return object : MethodVisitor(Opcodes.ASM9, next) {
+                    private fun who() { super.visitVarInsn(Opcodes.ALOAD, 0); if (self != main) super.visitFieldInsn(Opcodes.GETFIELD, self, "this\$0", "L$main;") }
+                    private fun field(f: String, type: String) { who(); super.visitFieldInsn(Opcodes.GETFIELD, main, f, type) }
+                    override fun visitMethodInsn(op: Int, owner: String, n: String, d: String, itf: Boolean) {
+                        if (n == "nativeDataIsRecorded" && self != main) { who(); field("audioRecord", "L$rec;"); field("byteBuffer", "Ljava/nio/ByteBuffer;"); super.visitMethodInsn(Opcodes.INVOKESTATIC, tap, "recorded", "(Ljava/lang/Object;L$rec;Ljava/nio/ByteBuffer;)V", false) }
+                        val to = swap["$owner.$n"].takeIf { op == Opcodes.INVOKEVIRTUAL }
+                        if (to != null) { who(); super.visitMethodInsn(Opcodes.INVOKESTATIC, tap, to, "(L$owner;" + d.drop(1).replace(")", "Ljava/lang/Object;)"), false) } else super.visitMethodInsn(op, owner, n, d, itf)
                     }
-                    super.visitMethodInsn(op, owner, n, d, itf)
+                    override fun visitMaxs(s: Int, l: Int) = super.visitMaxs(s + 4, l)
                 }
-                override fun visitMaxs(s: Int, l: Int) = super.visitMaxs(s + 4, l)
             }
         }
     }
@@ -50,8 +53,8 @@ android {
         applicationId = "app.questline"
         minSdk = 31
         targetSdk = 33   // 33 is what lets the app ask for notifications itself
-        versionCode = 230
-        versionName = "2.3.0"
+        versionCode = 240
+        versionName = "2.4.0"
         manifestPlaceholders["testing"] = "false"
     }
     signingConfigs {

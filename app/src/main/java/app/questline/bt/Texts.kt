@@ -29,7 +29,11 @@ enum class Delivery { Received, Sending, Sent, Failed }
 
 @Serializable data class Msg(val id: String, val text: String, val time: Long, val state: Delivery, val handle: String = "",
     /** Who wrote it, in a group. */
-    val from: String = "", val fromAddress: String = "")
+    val from: String = "", val fromAddress: String = "",
+    /** You opened it on the iPhone. */
+    val seen: Boolean = false,
+    /** No notification came with it, so it may be from a group. */
+    val loose: Boolean = false)
 /** Someone in a group. The address stays empty until QuestLine knows exactly who it is. */
 @Serializable data class Member(val name: String, val address: String = "")
 @Serializable data class Chat(val key: String, val address: String, val name: String = "", val messages: List<Msg> = emptyList(), val unread: Int = 0,
@@ -178,10 +182,10 @@ object Texts {
     @Synchronized private fun file(got: List<Received>, first: Boolean) {
         val known = ui.value.chats.flatMap { c -> c.messages.map { it.id } }.toHashSet()
         val empty = known.isEmpty()
-        val now = System.currentTimeMillis(); var changed = false
+        val now = System.currentTimeMillis(); var changed = false; val opened = HashSet<String>()
         got.reversed().forEach { m ->
             val id = m.handle + "|" + m.time
-            if (id in known) return@forEach
+            if (id in known) { if (m.read) opened += id; return@forEach }
             val raw = bodies[id] ?: m.text
             val at = time(m.time); val who = nameFor(m.address) ?: m.name
             val hint = synchronized(hints) { Groups.pick(hints, listOf(who, m.name, m.address), raw, at) }
@@ -189,7 +193,7 @@ object Texts {
             if (hint == null && Notices.ui.value.ready && now - at < 90_000 && now - waiting.getOrPut(id) { now } < 6_000) return@forEach
             waiting.remove(id); bodies.remove(id)
             val text = raw.ifBlank { hint?.text.orEmpty() }.ifBlank { "Photo or attachment (open it on your iPhone)" }
-            val msg = Msg(id, text, at, Delivery.Received, m.handle, who.ifBlank { m.address }, m.address)
+            val msg = Msg(id, text, at, Delivery.Received, m.handle, who.ifBlank { m.address }, m.address, m.read, hint == null)
             changed = true
             if (adopt(msg)) return@forEach
             val new = !m.read && !(first && empty)
@@ -197,7 +201,36 @@ object Texts {
             if (new) tell(k, msg)
         }
         waiting.keys.removeAll { now - (waiting[it] ?: 0) > 60_000 }
-        if (changed) save()
+        if (seen(opened) || changed) save()
+    }
+
+    /** Texts you opened on the iPhone. Apple never shares what you answered there, so this is the only sign of it. */
+    private fun seen(ids: Set<String>): Boolean {
+        val hit = ui.value.chats.filter { c -> c.messages.any { it.id in ids && !it.seen } }.map { it.key }.toSet()
+        if (hit.isEmpty()) return false
+        ui.update { u -> u.copy(chats = u.chats.map { c -> if (c.key !in hit) c else {
+            // Opening a chat on the iPhone reads everything in it up to then.
+            val upTo = c.messages.filter { it.id in ids }.maxOf { it.time }
+            val l = c.messages.map { if (it.state == Delivery.Received && it.time <= upTo) it.copy(seen = true) else it }
+            c.copy(messages = l, unread = minOf(c.unread, l.count { it.state == Delivery.Received && !it.seen }))
+        } }) }
+        ui.value.chats.filter { it.key in hit && it.unread == 0 }.forEach { Alerts.clear(context, it.key) }
+        return true
+    }
+
+    /** Puts texts from one person into the group they were really sent in. [to] is a group's key, or empty for a new group called [name]. */
+    @Synchronized fun move(c: Chat, ids: Set<String>, to: String, name: String = "") {
+        val k = to.ifEmpty { "g:" + name.trim() }
+        val go = c.messages.filter { it.id in ids && it.state == Delivery.Received }.map { it.copy(from = it.from.ifBlank { c.title }, fromAddress = it.fromAddress.ifBlank { c.address }, loose = false) }
+        if (go.isEmpty() || c.group || k == "g:") return
+        ui.update { u ->
+            val g = u.chats.firstOrNull { it.key == k } ?: Chat(k, "", name.trim(), group = true)
+            val i = g.members.indexOfFirst { it.name.equals(c.title, true) || it.address.isNotEmpty() && numberKey(it.address) == c.key }
+            val people = if (i < 0) g.members + Member(c.title, c.address) else g.members.mapIndexed { n, m -> if (n == i && m.address.isEmpty()) m.copy(address = c.address) else m }
+            val full = g.copy(members = people, confirmed = g.confirmed && i >= 0, messages = (g.messages + go).distinctBy { it.id }.sortedBy { it.time })
+            u.copy(open = k, chats = (u.chats.filter { it.key != k }.mapNotNull { x -> if (x.key != c.key) x else x.copy(messages = x.messages.filter { m -> go.none { it.id == m.id } }).takeIf { it.messages.isNotEmpty() } } + full).sortedByDescending { it.last })
+        }
+        save()
     }
 
     private fun tell(k: String, m: Msg) { if (!(ui.value.open == k && Screen.visible)) ui.value.chats.firstOrNull { it.key == k }?.let { Alerts.text(context, it, if (it.group) "${m.from}: ${m.text}" else m.text, m.fromAddress) } }
@@ -212,13 +245,16 @@ object Texts {
 
     /** Moves a text that was filed under one person before its group was known. */
     @Synchronized private fun regroup(h: Hint) {
-        val c = ui.value.chats.filter { !it.group }.firstOrNull { c -> c.messages.any { belongs(c, it, h) } } ?: return
+        val alone = ui.value.chats.filter { !it.group }
+        val c = alone.firstOrNull { c -> c.messages.any { belongs(c, it, h) && named(c, h) } }
+            ?: alone.filter { c -> c.messages.any { it.loose && kotlin.math.abs(it.time - h.time) < 15_000 && belongs(c, it, h) } }.singleOrNull() ?: return
         val m = c.messages.last { belongs(c, it, h) }
         ui.update { u -> u.copy(chats = u.chats.mapNotNull { x -> if (x.key != c.key) x else x.copy(messages = x.messages.filter { it.id != m.id }, unread = (x.unread - 1).coerceAtLeast(0)).takeIf { it.messages.isNotEmpty() } }) }
         Alerts.clear(context, c.key)
-        group(h, m.copy(from = c.title, fromAddress = c.address), c.unread > 0); save()
+        group(h, m.copy(from = c.title, fromAddress = c.address, loose = false), c.unread > 0); save()
     }
-    private fun belongs(c: Chat, m: Msg, h: Hint) = m.state == Delivery.Received && kotlin.math.abs(m.time - h.time) < 120_000 && Groups.same(h.text, m.text) && (h.from.equals(c.title, true) || numberKey(h.from) == c.key)
+    private fun belongs(c: Chat, m: Msg, h: Hint) = m.state == Delivery.Received && kotlin.math.abs(m.time - h.time) < 120_000 && Groups.same(h.text, m.text)
+    private fun named(c: Chat, h: Hint) = h.from.equals(c.title, true) || numberKey(h.from) == c.key
 
     @Synchronized private fun fill(h: Hint) {
         if (h.text.isBlank() || !::context.isInitialized) return
@@ -282,11 +318,15 @@ object Texts {
         take(listOf(got(3, a, "Mom", "just us two", 60), got(1, a, "Mom", "dinner?", 80)), false) { null }
         take(listOf(got(4, b, "Jake", "filed too early", 100)), false) { null }
         hint(Hint(2, "Jake Smith", "To you & Mom", "filed too early", time(at(100))))
+        hint(Hint(5, "Jakey", "Game night", "nickname text", time(at(35))))
+        take(listOf(got(7, b, "Jake", "nickname text", 34)), false) { null }
+        take(listOf(got(8, a, "Mom", "read this on your phone", 30)), false) { null }
+        take(listOf(got(8, a, "Mom", "read this on your phone", 30).copy(read = true)), false) { null }
         hint(Hint(3, "Sam", "Game night", "lol", time(at(40))))
         take(listOf(got(5, c, "Sam", "lol", 40)), false) { null }
         fill(Hint(4, "Jake Smith", "Game night", "from the notification only", time(at(20))))
         take(listOf(got(6, b, "Jake", "from the notification only", 20)), false) { null }
-        ui.value.chats.forEach { x -> android.util.Log.i("Rehearse", "${x.key} | ${x.title} | group=${x.group} ready=${x.ready} unread=${x.unread} | ${x.members.joinToString { m -> m.name + "=" + m.address }} | ${x.messages.joinToString { m -> m.id.take(6) + ":" + m.from + ":" + m.text }}") }
+        ui.value.chats.forEach { x -> android.util.Log.i("Rehearse", "${x.key} | ${x.title} | group=${x.group} ready=${x.ready} unread=${x.unread} seen=${x.messages.count { it.seen }} | ${x.members.joinToString { m -> m.name + "=" + m.address }} | ${x.messages.joinToString { m -> m.id.take(6) + ":" + m.from + ":" + m.text }}") }
     }
     private fun time(s: String): Long = runCatching {
         LocalDateTime.parse(s.take(15), DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

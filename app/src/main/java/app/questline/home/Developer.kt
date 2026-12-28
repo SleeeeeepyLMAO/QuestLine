@@ -36,21 +36,27 @@ import kotlinx.coroutines.launch
 /** Everything one person needs to try QuestLine without a second headset. */
 @Composable
 fun Developer(w: World, s: Settings, onBack: () -> Unit, onFriends: () -> Unit, onChat: (String) -> Unit) {
-    val c = LocalContext.current; val scope = rememberCoroutineScope(); val u by Bots.ui.collectAsState(); val done by Checks.done.collectAsState(); val bad by Checks.failed.collectAsState(); val r by Room.ui.collectAsState(); val bot = u.bots.firstOrNull(); val free = u.busy == null && u.waiting == null
+    val c = LocalContext.current; val scope = rememberCoroutineScope(); val u by Bots.ui.collectAsState(); val done by Checks.done.collectAsState(); val bad by Checks.failed.collectAsState(); val r by Room.ui.collectAsState(); val bot = u.bots.firstOrNull(); val tr by Trial.ui.collectAsState(); val free = u.busy == null && u.waiting == null && !tr.on
     LaunchedEffect(Unit) { Bots.load(c) }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) { Dot(Icons.Rounded.ArrowBackIosNew, "Back", 48.dp, onClick = onBack); Spacer(Modifier.width(16.dp)); Text("Developer", style = ty.headlineLarge, modifier = Modifier.weight(1f)); Text("${done.size} of ${Check.entries.size} work", style = ty.titleMedium, color = if (done.size == Check.entries.size) C.Answer else C.Muted) }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1.25f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Block("Every test") {
+                    if (tr.on) { Text(tr.step, style = ty.titleMedium, color = C.Line); Spacer(Modifier.height(14.dp)); LinearProgressIndicator({ tr.at / tr.of.toFloat() }, Modifier.fillMaxWidth().height(10.dp).clip(CircleShape), color = C.Line, trackColor = C.Raised); Spacer(Modifier.height(16.dp)); Soft("Stop", icon = Icons.Rounded.Stop) { Trial.stop() } }
+                    else if (tr.asks.isNotEmpty()) { val a = tr.asks.first(); Text(a.text, style = ty.titleLarge); Spacer(Modifier.height(16.dp)); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Big("Yes") { Trial.answer(c, a, true) }; Soft("No") { Trial.answer(c, a, false) } } }
+                    else { Text("Takes about four minutes and does everything by itself. You press Share once when Quest asks, and near the end it opens a game and comes back.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(16.dp)); Big("Run every test", icon = Icons.Rounded.PlayArrow, enabled = free) { Trial.start(c) } }
+                    tr.sent?.let { Text(it, style = ty.bodyLarge, color = C.Muted, modifier = Modifier.padding(top = 14.dp)) }
+                }
                 Block("Test bot") {
                     if (bot == null) { Text("A friend that lives in your headset. It has a real account on the real server, so you can text it, call it and share with it like with anyone.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(14.dp)); Big(u.busy ?: "Make the bot", enabled = free) { Bots.make() } }
                     else {
                         val p = w.friends.firstOrNull { it.id == bot.id }
                         Row(verticalAlignment = Alignment.CenterVertically) { Disc(p ?: Person(bot.id, bot.username, bot.name, bot.color), 58.dp); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { Text(bot.name, style = ty.titleMedium); Text(when { u.inCall > 0 -> "In a call" + if (u.route.isEmpty()) "" else ", ${u.route}"; u.game != null -> "Playing ${u.game}"; u.up -> "Online"; else -> "Connecting" }, style = ty.bodyMedium, color = if (u.up) C.Answer else C.Muted) }
                             if (u.busy != null) CircularProgressIndicator(Modifier.size(26.dp), color = C.Line, strokeWidth = 3.dp) }
-                        if (p == null) { Spacer(Modifier.height(14.dp)); Text(if (u.busy != null) u.busy!! else "It asks to be your friend. Accept it under Friends, then come back.", style = ty.bodyLarge, color = C.Line); Spacer(Modifier.height(12.dp)); Flow { Soft("Open Friends", icon = Icons.Rounded.People, enabled = free) { onFriends() }; Soft("Ask me again", enabled = free) { Bots.make() }; Soft("Skip this", enabled = free) { Bots.accept() } } }
-                        Spacer(Modifier.height(16.dp)); Big(u.busy ?: "Run the automatic checks", icon = Icons.Rounded.PlayArrow, enabled = free && !r.on) { Bots.auto() }
+                        if (p == null && !tr.on) { Spacer(Modifier.height(14.dp)); Text(if (u.busy != null) u.busy!! else "It asks to be your friend. Accept it under Friends, then come back.", style = ty.bodyLarge, color = C.Line); Spacer(Modifier.height(12.dp)); Flow { Soft("Open Friends", icon = Icons.Rounded.People, enabled = free) { onFriends() }; Soft("Ask me again", enabled = free) { Bots.make() }; Soft("Skip this", enabled = free) { Bots.accept() } } }
+                        u.busy?.let { Text(it, style = ty.bodyLarge, color = C.Line, modifier = Modifier.padding(top = 14.dp)) }
                         Spacer(Modifier.height(12.dp)); Flow { Soft("Call the bot", icon = Icons.Rounded.Call, enabled = free && !r.on) { Bots.call() }; Soft("Group call with three bots", icon = Icons.Rounded.Groups, enabled = free && !r.on) { Bots.groupCall() }; Soft("Text the bot", icon = Icons.Rounded.ChatBubble, enabled = free) { scope.launch { runCatching { Bots.chat() }.getOrNull()?.let(onChat) } }
                             Soft(if (u.game == null) "Bot starts a game" else "Bot stops its game", icon = Icons.Rounded.SportsEsports, enabled = free) { Bots.play() } }
                     }
@@ -73,7 +79,7 @@ fun Developer(w: World, s: Settings, onBack: () -> Unit, onFriends: () -> Unit, 
             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp)).background(C.Surface).padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { Check.entries.forEach { k -> val ok = done[k]; val no = bad[k]
                     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) { Icon(if (ok != null) Icons.Rounded.CheckCircle else if (no != null) Icons.Rounded.Cancel else Icons.Rounded.RadioButtonUnchecked, if (ok != null) "Works" else if (no != null) "Failed" else "Not tried", Modifier.size(24.dp), tint = if (ok != null) C.Answer else if (no != null) C.End else C.Muted); Spacer(Modifier.width(14.dp)); Column { Text(k.title, style = ty.titleMedium); Text((ok ?: no)?.ifEmpty { "Works" } ?: k.how, style = ty.bodyMedium, color = if (no != null) C.End else C.Muted) } } } }
-                Spacer(Modifier.height(12.dp)); var copied by remember { mutableStateOf(false) }; Flow { Soft(if (copied) "Copied" else "Copy report", icon = Icons.Rounded.ContentCopy) { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("QuestLine report", Checks.report(c))); copied = true }; Soft("Start over") { Checks.reset(); copied = false } }
+                Spacer(Modifier.height(12.dp)); var copied by remember { mutableStateOf(false) }; Flow { Soft("Send report", icon = Icons.Rounded.CloudUpload, enabled = !tr.on) { Trial.report(c) }; Soft(if (copied) "Copied" else "Copy", icon = Icons.Rounded.ContentCopy) { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("QuestLine report", Checks.report(c))); copied = true }; Soft("Start over") { Checks.reset(); copied = false } }
             }
         }
     }

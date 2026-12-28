@@ -31,6 +31,7 @@ class BotTest {
     @Test fun volumeDownThenUpMutes() {
         val t = app.questline.talk.Turn(); assertFalse(t.moved(8, 7, 1000)); assertFalse(t.moved(8, 7, 1010)); assertTrue(t.moved(7, 8, 1500)); assertFalse(t.moved(7, 8, 1510))
         assertFalse(t.moved(8, 9, 5000)); assertFalse(t.moved(9, 10, 5400)); assertFalse(t.moved(10, 9, 5800))   // just turning it up, then back a bit
+        assertFalse(t.moved(9, 8, 9000)); assertFalse(t.moved(8, 7, 9300)); assertFalse(t.moved(7, 8, 9600))   // looking for the right volume
         assertFalse(t.moved(9, 8, 20_000)); assertFalse(t.moved(8, 9, 22_000)); assertFalse(t.moved(5, 5, 30_000)); assertFalse(t.moved(-1, 5, 30_100))
     }
 }

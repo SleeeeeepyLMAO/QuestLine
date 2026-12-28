@@ -14,6 +14,8 @@ class Cleaner(private val what: String) {
     private val line = Executors.newSingleThreadExecutor { r -> Thread(r, "clean-$what").apply { isDaemon = true; worker = this } }
     fun add(name: String, job: () -> Unit) { runCatching { line.execute { runCatching(job).onFailure { Phone.log("Cleaning up, $name: ${it.message}") } } } }
     /** Nothing comes after this. Says where it's stuck if it doesn't finish. */
+    /** False when the last call is still being put away after [ms]. */
+    fun gone(ms: Long) = !line.isShutdown || line.awaitTermination(ms, TimeUnit.MILLISECONDS)
     fun finish() {
         line.shutdown()
         thread(isDaemon = true, name = "clean-watch") { if (!line.awaitTermination(8, TimeUnit.SECONDS)) Phone.log("Stuck cleaning up after the $what: " + worker?.stackTrace.orEmpty().take(7).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }) }

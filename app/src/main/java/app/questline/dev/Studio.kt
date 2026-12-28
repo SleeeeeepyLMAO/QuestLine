@@ -55,10 +55,15 @@ object Studio {
         Tap.set(device!!) { channels, rate, b -> talks = true
             val s = b.duplicate().order(ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer(); val frames = s.remaining() / channels; val mine = ShortArray((frames.toLong() * 48_000 / rate).toInt()); parrot.speak(mine); val out = resample(mine, 48_000, rate, frames)
             for (i in 0 until frames) repeat(channels) { k -> s.put(i * channels + k, out[i]) } }
-        device!!.setSpeakerMute(true)
+        Tap.pretend(device!!)   // your mic and speakers stay yours
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(device).setVideoEncoderFactory(DefaultVideoEncoderFactory(e.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(e.eglBaseContext)).createPeerConnectionFactory()
         source = factory!!.createAudioSource(MediaConstraints().apply { listOf("googEchoCancellation", "googAutoGainControl", "googNoiseSuppression", "googHighpassFilter").forEach { mandatory.add(MediaConstraints.KeyValuePair(it, "false")) } }); voice = factory!!.createAudioTrack("bot", source)
+        sample(app)
+    }
+    /** Somebody saying a sentence, 48 kHz. */
+    fun sample(app: Context): ShortArray {
         if (hello.isEmpty()) hello = runCatching { app.resources.openRawResource(R.raw.bot_hello).use { it.readBytes() }.let { w -> val b = ByteBuffer.wrap(w, 44, w.size - 44).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer(); resample(ShortArray(b.remaining()).also { b.get(it) }, 16_000, 48_000) } }.getOrElse { Phone.log("Bot voice: ${it.message}"); ShortArray(0) }
+        return hello
     }
     fun greet() { parrot.say(ShortArray(24_000) + hello) }
 
@@ -84,6 +89,6 @@ object Studio {
     fun close(who: Int) {
         inside -= who; if (inside.isNotEmpty() || factory == null) return
         Tap.remove(device); hide(); val v = voice; val a = source; val f = factory; val d = device; val e = egl; voice = null; source = null; factory = null; device = null; egl = null
-        cleaner.add("sound") { runCatching { v?.dispose() }; a?.dispose() }; cleaner.add("engine") { f?.dispose() }; cleaner.add("mic") { d?.release() }; cleaner.add("graphics") { Thread.sleep(1500); e?.release() }; cleaner.finish()
+        cleaner.add("sound") { runCatching { v?.dispose() }; a?.dispose() }; cleaner.add("engine") { f?.dispose() }; cleaner.add("mic") { d?.release(); Tap.forget(d) }; cleaner.add("graphics") { Thread.sleep(1500); e?.release() }; cleaner.finish()
     }
 }

@@ -36,11 +36,16 @@ object Groups {
         return n == t || (n.length >= 40 && t.startsWith(n))
     }
 
+    /** Notifications can use a nickname the contact list doesn't have. The same words at the same moment are enough, if only one chat fits. */
+    private fun byText(hints: List<Hint>, text: String, time: Long): Hint? = if (text.isBlank()) null else
+        hints.filter { abs(it.time - time) < 15_000 && same(it.text, text) }.takeIf { l -> l.map { it.place.trim() to it.from }.distinct().size == 1 }?.first()
+
     /** The notification that belongs to a text, or null if there is none or it could be either of two chats. */
     fun pick(hints: List<Hint>, names: List<String>, text: String, time: Long): Hint? {
         val who = names.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         val near = hints.filter { h -> abs(h.time - time) < 180_000 && (who.isEmpty() || h.from.trim().lowercase() in who || numberKey(h.from) in who.map(::numberKey)) &&
             (if (text.isBlank()) abs(h.time - time) < 30_000 else same(h.text, text)) }
+        if (near.isEmpty()) return byText(hints, text, time)
         if (near.map { it.place.trim() }.distinct().size <= 1) return near.minByOrNull { abs(it.time - time) }
         val best = near.sortedBy { abs(it.time - time) }
         return best[0].takeIf { abs(best[0].time - time) < 5_000 && best.first { b -> b.place != best[0].place }.let { b -> abs(b.time - time) > 20_000 } }

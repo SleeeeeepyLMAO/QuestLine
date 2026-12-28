@@ -31,7 +31,7 @@ enum class Place(val label: String, val icon: ImageVector) { Friends("Friends", 
 
 @Composable
 fun Shell(place: Place, onPlace: (Place) -> Unit, chat: String?, onChat: (String?) -> Unit, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: () -> Unit, onShare: () -> Unit, onMini: () -> Unit, phoneLive: Boolean, phoneOnly: Boolean, onPhoneOnly: (Boolean) -> Unit, phone: @Composable () -> Unit) {
-    val session by Api.session.collectAsState(); val w by Social.world.collectAsState(); val known by Social.known.collectAsState(); val r by Room.ui.collectAsState(); val ring by Social.ringing.collectAsState(); val problem by Social.problem.collectAsState()
+    val session by Api.session.collectAsState(); val w by Social.world.collectAsState(); val known by Social.known.collectAsState(); val r by Room.ui.collectAsState(); val ring by Social.ringing.collectAsState(); val problem by Social.problem.collectAsState(); val trial by app.questline.dev.Trial.ui.collectAsState()
     var code by remember { mutableStateOf<String?>(null) }; var finish by remember { mutableStateOf(false) }; var small by remember { mutableStateOf(false) }; var add by remember { mutableStateOf(false) }; var group by remember { mutableStateOf(false) }; var to by remember { mutableStateOf<Talk?>(null) }
     LaunchedEffect(w.me?.color, session == null) { val t = w.me?.color ?: if (session == null) 0 else s.tint; C.Line = hue(t); if (t != s.tint) app.questline.bt.Prefs.set { copy(tint = t) } }
     LaunchedEffect(r.chat) { small = false }
@@ -44,7 +44,7 @@ fun Shell(place: Place, onPlace: (Place) -> Unit, chat: String?, onChat: (String
             w.me == null && !known -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = C.Line) }
             w.me == null -> MakeProfile()
             finish -> FinishProfile { finish = false }
-            r.on && !small -> InCall(r, w, onShare, onMini) { small = true }
+            r.on && !small && !(trial.on && place == Place.Dev) -> InCall(r, w, onShare, onMini) { small = true }
             else -> Row(Modifier.fillMaxSize().glow(C.Line).imePadding()) {
                 Column(Modifier.padding(start = 16.dp, top = 18.dp, bottom = 18.dp).width(106.dp).fillMaxHeight().clip(RoundedCornerShape(30.dp)).background(C.Surface.copy(alpha = 0.82f)).padding(8.dp)) {
                     Place.entries.filter { it != Place.Dev && (it != Place.Phone || !app.questline.BuildConfig.STORE) }.forEach { p -> if (p == Place.You) { Spacer(Modifier.weight(1f)); Mini(onMini) }; Stop(p, p == place || p == Place.You && place == Place.Dev, when (p) { Place.Chats -> w.chats.sumOf { it.unread }; Place.Friends -> w.asks.size; else -> 0 }, p == Place.Phone && phoneLive, w) { onPlace(p) }; Spacer(Modifier.height(6.dp)) }

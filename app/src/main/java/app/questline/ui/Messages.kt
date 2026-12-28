@@ -14,6 +14,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
@@ -38,13 +42,19 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun Messages(t: Inbox, s: Settings, onCall: () -> Unit) = Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Unit) = Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
     var writing by remember { mutableStateOf(false) }
     val open = t.chats.firstOrNull { it.key == t.open }
     Column(Modifier.weight(0.38f).widthIn(max = 420.dp).fillMaxHeight()) {
         Soft("New text", Modifier.fillMaxWidth(), Icons.Rounded.Edit) { Texts.open(null); writing = true }
         Spacer(Modifier.height(12.dp))
         t.problem?.let { Problem(it) }
+        val feed by Notices.ui.collectAsState()
+        if (t.ready && !feed.ready) Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).padding(16.dp)) {
+            Text("Group chats need iPhone notifications", style = ty.titleMedium); Spacer(Modifier.height(6.dp))
+            Text("They aren't connected yet, so group texts show up under each person.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(10.dp))
+            Soft("Connect them", icon = Icons.Rounded.Notifications, color = C.Raised) { onNotices() }
+        }
         LazyColumn(Modifier.weight(1f)) {
             items(t.chats, { it.key }) { c ->
                 Row(Modifier.fillMaxWidth().animateItem().clip(RoundedCornerShape(18.dp)).background(if (c.key == t.open) C.Raised else C.Bg)
@@ -62,7 +72,7 @@ fun Messages(t: Inbox, s: Settings, onCall: () -> Unit) = Row(Modifier.fillMaxSi
     }
     Box(Modifier.weight(0.62f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(C.Surface)) {
         when {
-            open != null -> key(open.key) { Thread(open, s, onCall) }
+            open != null -> key(open.key) { Thread(open, t.chats.filter { it.group }, s, onCall) }
             writing -> NewText(t) { writing = false }
             else -> Column(Modifier.align(Alignment.Center).padding(32.dp).widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (t.chats.isEmpty()) "No texts yet" else "Pick a conversation", style = ty.headlineMedium); Spacer(Modifier.height(8.dp))
@@ -79,7 +89,7 @@ private fun Problem(text: String) = Column(Modifier.padding(bottom = 12.dp).fill
 }
 
 @Composable
-private fun Thread(c: Chat, s: Settings, onCall: () -> Unit) = Column(Modifier.fillMaxSize().padding(20.dp)) {
+private fun Thread(c: Chat, groups: List<Chat>, s: Settings, onCall: () -> Unit) = Column(Modifier.fillMaxSize().padding(20.dp)) {
     var editing by remember(c.key) { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         ChatFace(c, 52.dp); Spacer(Modifier.width(14.dp))
@@ -89,11 +99,12 @@ private fun Thread(c: Chat, s: Settings, onCall: () -> Unit) = Column(Modifier.f
         }
         Spacer(Modifier.width(10.dp))
         if (c.group) Soft(if (editing) "Back" else "People", icon = Icons.Rounded.Group) { editing = !editing }
-        else { Soft("FaceTime", icon = Icons.Rounded.Videocam) { faceTime(c.address, "I'm in VR, hop on FaceTime with me:"); onCall() }
+        else if (editing) Soft("Back") { editing = false }
+        else { Soft("Group", icon = Icons.Rounded.GroupAdd) { editing = true }; Spacer(Modifier.width(10.dp)); Soft("FaceTime", icon = Icons.Rounded.Videocam) { faceTime(c.address, "I'm in VR, hop on FaceTime with me:"); onCall() }
             if ('@' !in c.address) { Spacer(Modifier.width(10.dp)); Soft("Call", icon = Icons.Rounded.Call) { Phone.dial(c.address) } } }
     }
     Spacer(Modifier.height(12.dp))
-    if (editing) { People(c) { editing = false }; return@Column }
+    if (editing) { if (c.group) People(c) { editing = false } else Sort(c, groups) { editing = false }; return@Column }
     val list = rememberLazyListState()
     LaunchedEffect(c.key, c.messages.size) { if (c.messages.isNotEmpty()) { if (list.layoutInfo.totalItemsCount <= 1) list.scrollToItem(c.messages.lastIndex) else list.animateScrollToItem(c.messages.lastIndex) } }
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
@@ -112,6 +123,9 @@ private fun Thread(c: Chat, s: Settings, onCall: () -> Unit) = Column(Modifier.f
             }
         }
     }
+    c.messages.lastOrNull()?.takeIf { it.state == Delivery.Received && it.seen }?.let {
+        Text("Opened on your iPhone. If you answered there, Apple doesn't share that with QuestLine.", style = ty.bodySmall, color = C.Muted, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+    }
     Spacer(Modifier.height(12.dp))
     if (!c.ready) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Check who's in this group before you reply.", style = ty.bodyLarge, modifier = Modifier.weight(1f)); Spacer(Modifier.width(12.dp)); Soft("Check people", color = C.Surface) { editing = true }
@@ -120,6 +134,27 @@ private fun Thread(c: Chat, s: Settings, onCall: () -> Unit) = Column(Modifier.f
         Spacer(Modifier.height(10.dp))
         Compose(c.key) { Texts.send(c, it) }
     }
+}
+
+/** Texts that came in without a notification don't say they're from a group. Here you say it. */
+@Composable
+private fun ColumnScope.Sort(c: Chat, groups: List<Chat>, onDone: () -> Unit) {
+    var picked by remember { mutableStateOf(setOf<String>()) }; var name by remember { mutableStateOf("") }
+    val texts = remember(c.messages) { c.messages.filter { it.state == Delivery.Received }.takeLast(60).reversed() }
+    Text("Which of these were sent in a group?", style = ty.titleMedium); Spacer(Modifier.height(10.dp))
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(texts, { it.id }) { m -> val on = m.id in picked
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Raised).clickable(role = Role.Checkbox) { picked = if (on) picked - m.id else picked + m.id }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (on) C.Line else C.Muted); Spacer(Modifier.width(12.dp))
+                Text(m.text.replace('\n', ' '), style = ty.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp)); Text(short(m.time), style = ty.bodySmall, color = C.Muted)
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    if (picked.isEmpty()) { Text("Press the texts that belong in a group.", style = ty.bodyMedium, color = C.Muted); return }
+    if (groups.isNotEmpty()) { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { groups.forEach { g -> Soft(g.title, icon = Icons.Rounded.Group) { Texts.move(c, picked, g.key); onDone() } } }; Spacer(Modifier.height(10.dp)) }
+    Text("New group? Type its name exactly as on your iPhone, so new texts land there too.", style = ty.bodySmall, color = C.Muted); Spacer(Modifier.height(6.dp))
+    Compose("group", hint = "Group name", button = "Move") { n -> Texts.move(c, picked, "", n); onDone() }
 }
 
 /** iPhones name a group but not everyone in it, and a reply to the wrong list starts a new chat. So you check it once. */
@@ -149,13 +184,13 @@ private fun ColumnScope.People(c: Chat, onDone: () -> Unit) {
 }
 
 @Composable
-private fun Compose(key: String, enabled: Boolean = true, onSend: (String) -> Unit) {
+private fun Compose(key: String, enabled: Boolean = true, hint: String = "Text", button: String = "Send", onSend: (String) -> Unit) {
     var s by remember(key) { mutableStateOf("") }
     val go = { if (s.isNotBlank() && enabled) { onSend(s); s = "" } }
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(s, { s = it }, Modifier.weight(1f), placeholder = { Text("Text", style = ty.bodyLarge) }, textStyle = ty.bodyLarge, maxLines = 4, shape = RoundedCornerShape(16.dp),
+        OutlinedTextField(s, { s = it }, Modifier.weight(1f), placeholder = { Text(hint, style = ty.bodyLarge) }, textStyle = ty.bodyLarge, maxLines = 4, shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { go() }))
-        Big("Send", enabled = s.isNotBlank() && enabled) { go() }
+        Big(button, enabled = s.isNotBlank() && enabled) { go() }
     }
 }
 

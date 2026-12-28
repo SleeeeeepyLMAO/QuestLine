@@ -61,7 +61,7 @@ object Bots {
         ui.value.bots.forEachIndexed { i, r -> if (live.none { it.me.id == r.id }) live += Bot(r, context, i).also { it.begin() } } }
 
     /** Makes sure there are [n] bots and that they're your friends. */
-    private suspend fun need(n: Int, friends: Boolean = true) = making.withLock {
+    internal suspend fun need(n: Int, friends: Boolean = true) = making.withLock {
         val me = Social.me ?: throw Refused("signed_out")
         while (ui.value.bots.size < n) { val i = ui.value.bots.size; note { copy(busy = if (n == 1) "Making the bot" else "Making bot ${i + 1} of $n") }
             val user = "bot_" + UUID.randomUUID().toString().take(8); val pass = UUID.randomUUID().toString()
@@ -73,20 +73,21 @@ object Bots {
     }
     /** The first bot asks like anyone would, and you answer. The other two are only there to fill a group. */
     private suspend fun ask(b: Bot) { if (Social.world.value.friends.any { it.id == b.me.id }) return; Watching.askedAt = System.currentTimeMillis()
-        try { b.rpc("add_friend") { put("username", Social.me!!.username) } } catch (e: Refused) { if (e.code != "already_friends") throw e }; Social.refresh() }
+        b.befriend(); Social.refresh() }
     private suspend fun befriend(b: Bot) { if (Social.world.value.friends.any { it.id == b.me.id }) return; Watching.askedAt = 0; note { copy(busy = "Adding ${b.me.name} as a friend") }
-        try { b.rpc("add_friend") { put("username", Social.me!!.username) } } catch (e: Refused) { if (e.code != "already_friends") throw e }
+        b.befriend()
         Api.rpc("answer_friend") { put("person", b.me.id); put("yes", true) }; Social.refresh() }
 
     /** Runs something and puts words on the page if it goes wrong. */
     private fun go(what: suspend () -> Unit) = scope.launch { note { copy(said = null) }; try { what() } catch (e: CancellationException) { throw e } catch (e: Exception) { Phone.log("Bot: ${e.message}"); note { copy(said = Api.words(e)) } } finally { note { copy(busy = null) } } }
 
+    internal fun lead() = live.firstOrNull()
+    internal suspend fun group(): String { need(3); note { copy(busy = null) }; val ids = ui.value.bots.map { it.id }.toSet(); return Social.world.value.chats.firstOrNull { t -> t.group && t.people.map { it.id }.toSet().containsAll(ids) }?.id ?: Social.group("Bot group", ids.toList()).also { Social.refresh() } }
     fun make() = go { need(1, false); note { copy(busy = "Waiting for its friend request") }; ask(live[0]) }
     fun accept() = go { need(1) }
     suspend fun chat(): String? { need(1); note { copy(busy = null) }; return Social.dm(live[0].me.person()) }
     fun call() = go { need(1); note { copy(busy = null) }; chat()?.let { Room.start(it, live[0].me.name) } }
-    fun groupCall() = go { need(3); note { copy(busy = "Making the group") }; val ids = ui.value.bots.map { it.id }.toSet()
-        val c = Social.world.value.chats.firstOrNull { t -> t.group && t.people.map { it.id }.toSet().containsAll(ids) }?.id ?: Social.group("Bot group", ids.toList()).also { Social.refresh() }; note { copy(busy = null) }; Room.start(c, "Bot group") }
+    fun groupCall() = go { need(3); note { copy(busy = "Making the group") }; val c = group(); Room.start(c, "Bot group") }
 
     /** Something the bot does in ten seconds, so there's time to open a game first. */
     fun later(what: Later) = go { need(1); val b = live[0]
@@ -105,34 +106,8 @@ object Bots {
         val b = Bot(Robot(owner, id, user, "Test Bot", user + user, 0, Session(t.access_token, t.refresh_token, System.currentTimeMillis() + 3_500_000)), context, 0); live.clear(); live += b; b.begin(); b.rpc("add_friend") { put("username", username) }; Phone.log("Lent $user") }
 
     enum class Later(val label: String) { Text("Texts me"), Call("Calls me"), Friend("Friend request"), Game("Starts a game") }
-
-    /** The emulator on a PC without a graphics card needs far longer than a headset. */
-    private val SLOW = if (app.questline.BuildConfig.BUILD_TYPE == "emulator") 10 else 1
-
-    /** Tries everything that needs no hands. Takes about half a minute. */
-    fun auto() = go {
-        fun step(s: String) = note { copy(busy = s) }
-        suspend fun wait(ms: Long, ok: () -> Boolean): Boolean { val end = System.currentTimeMillis() + ms * SLOW; while (System.currentTimeMillis() < end) { if (ok()) return true; delay(50) }; return ok() }
-        step("Asking the server"); var t = System.currentTimeMillis(); try { Api.rpc("home"); Checks.pass(Check.Server, "${System.currentTimeMillis() - t} ms") } catch (e: Exception) { Checks.fail(Check.Server, Api.words(e)); throw e }
-        if (wait(8000) { Line.up.value }) Checks.pass(Check.Live) else Checks.fail(Check.Live, "Not connected")
-        need(1); val b = live[0]; val chat = Social.dm(b.me.person()) ?: throw Refused("try_again"); if (!wait(15_000) { b.ready }) { Checks.fail(Check.Live, "The bot can't connect"); throw Refused("try_again") }
-        step("Bot texts you"); t = System.currentTimeMillis(); val hi = "Test at ${t % 1_000_000}"; b.text(hi)
-        if (wait(10_000) { Social.world.value.chats.firstOrNull { it.id == chat }?.last?.body == hi }) Checks.pass(Check.TextIn, "${System.currentTimeMillis() - t} ms") else Checks.fail(Check.TextIn, "Nothing after 10 s")
-        step("You text the bot"); t = System.currentTimeMillis(); b.heardText = 0; Social.send(chat, "Hello bot")
-        if (wait(10_000) { b.heardText > 0 }) Checks.pass(Check.TextOut, "${b.heardText - t} ms") else Checks.fail(Check.TextOut, "The bot got nothing in 10 s")
-        step("Bot starts a game"); if (ui.value.game == null) b.play(true); if (wait(10_000) { Social.world.value.friends.firstOrNull { it.id == b.me.id }?.game != null }) Checks.pass(Check.TheirGame) else Checks.fail(Check.TheirGame, "Its game didn't show up")
-        if (Room.ui.value.on) return@go
-        step("Calling the bot"); Room.start(chat, b.me.name)
-        if (!wait(25_000) { Room.ui.value.guests.any { it.live } }) { Checks.fail(Check.CallOut, Room.ui.value.problem ?: "Didn't connect in 25 s"); Room.hangUp(); return@go }
-        step("Listening to the bot"); if (!wait(9000) { Watching.voice }) Checks.fail(Check.Speaker, "No sound arrived from the bot")
-        step("Bot shares its screen"); if (!ui.value.sharing) b.share(true); if (!wait(15_000) { Checks.done.value[Check.See] != null }) Checks.fail(Check.See, "No picture arrived")
-        delay(1500); Room.hangUp()
-        // Calls have to keep working after the first one, and after a share.
-        for (i in 1..2) { step("Calling again, $i of 2"); delay(2500); Room.start(chat, b.me.name); if (!wait(25_000) { Room.ui.value.guests.any { it.live } }) { Checks.fail(Check.Again, "Call ${i + 1} didn't connect"); Room.hangUp(); return@go }; if (i == 1) { b.share(true); delay(2500) } else delay(800); Room.hangUp() }
-        Checks.pass(Check.Again, "Three in a row"); note { copy(said = "Done. Look at the list for anything red, then try the rest by hand.") }
-    }
 }
-private fun Robot.person() = Person(id, username, name, color, java.time.Instant.now().toString())
+internal fun Robot.person() = Person(id, username, name, color, java.time.Instant.now().toString())
 
 /** Ticks things off by itself while you use the app. */
 internal object Watching {
@@ -151,7 +126,7 @@ internal object Watching {
         s.launch { var clean = 0; while (isActive) { delay(500); val r = Room.ui.value; if (!r.muted || r.since == null || !Bots.has(r.guests.firstOrNull()?.who?.id)) { clean = 0; Studio.parrot.peak = 0f; continue }
             if (clean == 0) { delay(900); Studio.parrot.peak = 0f; Room.unheard = 0f; clean = 1; continue }
             if (Studio.parrot.peak > 0.03f) { Checks.fail(Check.Mute, "Your voice got through"); clean = 0 } else if (Room.unheard > 0.12f && ++clean > 4) Checks.pass(Check.Mute, "You talked, it heard nothing") } }
-        s.launch { while (isActive) { delay(700); if (Studio.parrot.repeats > 0) Checks.pass(Check.Mic, "Repeated you ${Studio.parrot.repeats} times") } }
+        s.launch { while (isActive) { delay(700); if (Studio.parrot.repeats > 0 && !Trial.ui.value.on && Checks.failed.value[Check.Mic] == null) Checks.pass(Check.Mic, "Repeated you ${Studio.parrot.repeats} times") } }
     }
 }
 
@@ -162,7 +137,9 @@ class Bot(val me: Robot, private val context: Context, private val n: Int) {
     private var pass = me.session
     private val line = Wire(me.name) { token() }
     private val lead = n == 0
-    @Volatile var ready = false; private set
+    private val box = "user:${me.id}"
+    /** Its mailbox is open, so it hears it when you call. */
+    val ready get() = box in line.hears.value
     @Volatile var heardText = 0L
     private var dm: String? = null
 
@@ -175,10 +152,14 @@ class Bot(val me: Robot, private val context: Context, private val n: Int) {
     suspend fun rpc(name: String, args: JsonObjectBuilder.() -> Unit = {}): JsonElement { val t = Api.post("/rest/v1/rpc/$name", buildJsonObject(args), token()); return if (t.isBlank()) JsonNull else json.parseToJsonElement(t) }
 
     fun begin() {
-        line.open(); line.join("user:${me.id}", { ready = true; if (lead) Bots.note { copy(up = true) } }) { e, d -> scope.launch { runCatching { hear(e, d) }.onFailure { Phone.log("${me.name}, $e: ${it.message}") } } }
-        // Signing in once a minute is what makes a friend show as online.
-        scope.launch { while (isActive) { runCatching { rpc("home") }; delay(60_000) } }
+        line.open(); line.join(box, { scope.launch { look(true) } }) { e, d -> scope.launch { runCatching { hear(e, d) }.onFailure { Phone.log("${me.name}, $e: ${it.message}") } } }
+        if (lead) scope.launch { line.hears.collect { Bots.note { copy(up = ready) } } }
+        // Checking in once a minute is what makes a friend show as online.
+        scope.launch { while (isActive) { look(false); delay(if (ready) 60_000 else 8000) } }
     }
+    /** Says it's online, and picks up a call whose ringing it missed. */
+    private suspend fun look(now: Boolean) { runCatching { json.decodeFromJsonElement<World>(rpc("home")) }.onSuccess { w -> w.calls.firstOrNull { c -> c.people.any { it.who.id == me.id && it.state == "ringing" } && System.currentTimeMillis() - ms(c.started) < 40_000 }?.let { pick(it) } }.onFailure { if (now) Phone.log("${me.name}: ${it.message}") } }
+    suspend fun befriend() { try { rpc("add_friend") { put("username", Social.me!!.username) } } catch (e: Refused) { if (e.code != "already_friends") throw e } }
     suspend fun delete() { leave(); line.close(); scope.cancel(); runCatching { Api.post("/functions/v1/account", buildJsonObject { put("action", "delete") }, token()) } }
 
     private suspend fun room() = dm ?: rpc("open_dm") { put("person", me.owner) }.jsonPrimitive.content.also { dm = it }
@@ -193,11 +174,17 @@ class Bot(val me: Robot, private val context: Context, private val n: Int) {
                 "share" in low -> { if (id == null) text("Call me first, then I'll show you my screen.", chat) else { share(true); text("Sharing now.", chat) } }
                 "help" in low -> text("Try: call me, game, share. Anything else and I repeat it.", chat); else -> text("You said: ${said.take(300)}", chat) } }
         // Like a friend who takes a moment to notice.
-        "call" -> { val c = json.decodeFromJsonElement<CallCard>(d); // Your newest call always wins, whatever is left of an older one.
-            if (id != c.id && coming != c.id) { coming = c.id; if (id != null) leave(); delay(1800L + n * 900); if (coming == c.id && id == null) enter { rpc("join_call") { put("call", c.id) } }; if (coming == c.id) coming = null } }
+        "call" -> pick(json.decodeFromJsonElement(d))
         "call_people" -> here(json.decodeFromJsonElement(d))
         "call_ended" -> { if (d["call"]?.jsonPrimitive?.content == coming) coming = null; if (d["call"]?.jsonPrimitive?.content == id) leave(false) }
     } }
+
+    /** Your newest call always wins, whatever is left of an older one. */
+    private suspend fun pick(c: CallCard) {
+        if (id == c.id || coming == c.id) return
+        coming = c.id; if (id != null) leave(); delay(1800L + n * 900)
+        try { if (coming == c.id && id == null) enter { rpc("join_call") { put("call", c.id) } } } finally { if (coming == c.id) coming = null }
+    }
 
     // ---- its end of a call ----
     private var id: String? = null
@@ -225,7 +212,7 @@ class Bot(val me: Robot, private val context: Context, private val n: Int) {
         var first = true
         line.join(topic, { Studio.run { if (id == c.id && first) { first = false; if (c.here.any { it.id == me.owner }) offer() } } }) { _, d -> Studio.run { if (id == c.id) runCatching { signal(d) }.onFailure { Phone.log("Bot call: ${it.message}") } } }
         scope.launch { delay(15_000); if (id == c.id && !linked) { Studio.awake(false); Studio.run { Phone.log("${me.name} still connecting: line ${line.up.value}, answered $answered, ${runCatching { "${pc?.signalingState()} ${pc?.iceConnectionState()}" }.getOrNull()}") } } }
-        beat = scope.launch { while (isActive) { delay(3000); if (tick++ % 5 == 4) runCatching { rpc("beat_call") { put("call", c.id) } }.onSuccess { if (it is JsonNull) leave(false) else here(json.decodeFromJsonElement(it)) }; if (lead) look() } }
+        beat = scope.launch { while (isActive) { delay(3000); if (tick++ % 5 == 4) runCatching { rpc("beat_call") { put("call", c.id) } }.onSuccess { if (it is JsonNull) leave(false) else here(json.decodeFromJsonElement(it)) }; if (lead) measure() } }
     }
     private var tick = 0
     /** Bots don't stay in a call by themselves. */
@@ -267,7 +254,7 @@ class Bot(val me: Robot, private val context: Context, private val n: Int) {
     private fun state() = line.say(topic, "signal", buildJsonObject { put("to", "*"); put("from", me.id); put("kind", "state"); put("muted", !lead); put("sharing", lead && Bots.ui.value.sharing) })
 
     /** The numbers that say whether sharing is any good at the other end. */
-    private fun look() = Studio.run { pc?.getStats { r -> val all = r.statsMap.values; val v = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "video" }; val w = v?.members?.get("frameWidth"); val f = (v?.members?.get("framesPerSecond") as? Double)?.roundToInt()
+    private fun measure() = Studio.run { pc?.getStats { r -> val all = r.statsMap.values; val v = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "video" }; val w = v?.members?.get("frameWidth"); val f = (v?.members?.get("framesPerSecond") as? Double)?.roundToInt()
         val pair = all.filter { it.type == "candidate-pair" && it.members["nominated"] == true }.maxByOrNull { (it.members["bytesReceived"] as? java.math.BigInteger)?.toLong() ?: 0 }; val kind = pair?.members?.get("localCandidateId")?.let { r.statsMap[it] }?.members?.get("candidateType"); val rtt = ((pair?.members?.get("currentRoundTripTime") as? Double ?: 0.0) * 1000).roundToInt()
         if (w != null && f != null && f > 0 && Checks.done.value[Check.Share] != null) Checks.pass(Check.Share, "$w × ${v.members["frameHeight"]}, $f fps"); Bots.note { copy(sees = if (w != null && f != null) "$w × ${v.members["frameHeight"]}, $f fps" else "", route = if (kind == null) "" else (if (kind == "relay") "through the relay" else "straight") + ", $rtt ms") } } }
 

@@ -63,7 +63,7 @@ fun PhoneHome(allowed: Boolean, onAsk: () -> Unit, onSettings: () -> Unit, u: Ui
         AnimatedContent(tab, Modifier.weight(1f).fillMaxWidth(), label = "tab",
             transitionSpec = { val d = if (targetState.ordinal > initialState.ordinal) 1 else -1; (fadeIn(tween(180)) + slideInVertically(tween(260)) { d * it / 24 }) togetherWith fadeOut(tween(90)) using SizeTransform(false) }) { x ->
             when (x) {
-                Tab.Messages -> if (t.chats.isEmpty() && !linked) Connect(u) else Messages(t, s) { onTab(Tab.Calls) }
+                Tab.Messages -> if (t.chats.isEmpty() && !linked) Connect(u) else Messages(t, s, { onTab(Tab.Notifications) }) { onTab(Tab.Calls) }
                 Tab.Calls -> if (l.local) FaceTimeScreen(l, doors.share) else if (l.stage != Stage.Off && u.call.phase == Phase.Idle) LinkScreen(l, t, doors.share) else if (u.connected == null) Column { Column(Modifier.weight(1f)) { Connect(u) }; Spacer(Modifier.height(16.dp)); LinkCard(l, t, s) } else Calls(u, past, since, l, t, s, doors.share)
                 Tab.Contacts -> Contacts(t, linked) { onTab(it) }
                 Tab.Notifications -> if (!linked && f.items.isEmpty()) Connect(u) else NoticesScreen(f, s)

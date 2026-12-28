@@ -57,6 +57,10 @@ object Room {
     val mine = MutableStateFlow<VideoTrack?>(null)
     /** How loud you are while muted. Nobody gets this, it only proves that muting works. */
     @Volatile var unheard = 0f
+    /** How loud the mic really is, before muting. Zero means the headset gives silence. */
+    @Volatile var raw = 0f
+    /** Only for tests: talks for you, in place of the mic. */
+    @Volatile var stand: ((Int, Int, ByteBuffer) -> Unit)? = null
     /** Every call gets its own thread, so nothing left over from the last one can hold it up. */
     @Volatile private var work = fresh()
     @Volatile private var closed = CountDownLatch(0)
@@ -105,7 +109,7 @@ object Room {
             if (mine != turn) { runCatching { Api.rpc("leave_call") { put("call", card.id) } }; return@launch }
             LinkService.start(context)
             val before = closed; val last = work.looper.thread; closed = CountDownLatch(1); work = fresh()
-            work.post { if (!before.await(2, TimeUnit.SECONDS)) { log("The last call never finished: " + where(last)); forget() } }
+            work.post { if (!before.await(2, TimeUnit.SECONDS)) { log("The last call never finished: " + where(last)); forget() }; if (!cleaner.gone(3500)) log("The last call is still being put away") }
             work.post { runCatching { prepare() }.onFailure { log("Call: ${it.message}"); scope.launch { quit("The call couldn't start.") } } }
             ui.update { it.copy(call = card, starting = false, guests = card.people.filter { p -> p.who.id != id && p.state == "in" }.map { p -> Guest(p.who) }, title = card.title.takeIf { card.isGroup } ?: title) }
             if (card.here.size <= 1 && Prefs.now.value.ring) Ringer.start(2)
@@ -124,14 +128,15 @@ object Room {
     private fun prepare() {
         if (factory != null) return
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions())
-        if (app.questline.BuildConfig.BUILD_TYPE == "emulator") Logging.enableLogToDebugOutput(Logging.Severity.LS_INFO)
         cleaner = Cleaner("call"); val e = EglBase.create(); egl = e; sound = GameSound(context.applicationInfo.uid, ::log)
         device = JavaAudioDeviceModule.builder(context).setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
             // Media, so it follows the headset's normal volume and mixes with the game.
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setUseHardwareAcousticEchoCanceler(false).setUseHardwareNoiseSuppressor(false)
             .createAudioDeviceModule()
+        if (app.questline.BuildConfig.BUILD_TYPE == "emulator") Tap.pretend(device!!)   // its sound service crashes during calls
         Tap.set(device!!) { channels, rate, buffer ->
+            raw = maxOf(raw, Card.loudness(buffer.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer())); stand?.invoke(channels, rate, buffer)
             if (ui.value.muted) { unheard = maxOf(unheard * 0.98f, Card.loudness(buffer.duplicate().order(java.nio.ByteOrder.nativeOrder()).apply { clear() }.asShortBuffer())); val z = buffer.duplicate(); z.clear(); while (z.hasRemaining()) z.put(0) } else hear(me, buffer)
             if (ui.value.sharing && ui.value.gameSound) sound?.mix(rate, channels, buffer)
         }
@@ -292,7 +297,7 @@ object Room {
         val mineToo = work; val done = closed
         mineToo.post {
             try {
-            Tap.remove(device); knob?.stop(); knob = null; unheard = 0f
+            Tap.remove(device); knob?.stop(); knob = null; unheard = 0f; stand = null
             if (capturer != null) clear(); peers.values.toList().forEach(::drop); strays.clear(); videos.value = emptyMap()
             val v = voice; val vs = voiceSource; val f = factory; val d = device; val e = egl; voice = null; voiceSource = null; factory = null; device = null; egl = null
             cleaner.add("sound") { runCatching { v?.dispose() }; vs?.dispose() }; cleaner.add("engine") { f?.dispose() }; cleaner.add("mic") { d?.release() }
