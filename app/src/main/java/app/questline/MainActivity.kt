@@ -48,9 +48,9 @@ class MainActivity : ComponentActivity() {
         // In a call Android would move the volume buttons to another sound, and friends would stay quiet.
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         runCatching { Bypass.open() }.onFailure { Phone.log("System access: ${it.message}") }
-        Prefs.load(this); Texts.load(this); Recents.load(this); Server.load(this); Room.load(this); app.questline.net.Pics.load(this); app.questline.net.Files.load(this); app.questline.social.Games.load(this)
+        Prefs.load(this); Texts.load(this); Recents.load(this); Server.load(this); Room.load(this); app.questline.net.StoreArt.load(this); app.questline.net.Pics.load(this); app.questline.net.Files.load(this); app.questline.social.Games.load(this)
         if (testing) intent.getStringExtra("server")?.let { Server.pin(Backend(it, intent.getStringExtra("key").orEmpty(), intent.getStringExtra("meta").orEmpty())) }
-        Social.load(this); app.questline.social.Keep.load(this); app.questline.dev.Bots.load(this); check()
+        Social.load(this); app.questline.social.Keep.load(this); app.questline.dev.Bots.load(this); app.questline.dev.Trial.leftover(applicationContext); check()
         val demo = if (testing) intent.getStringExtra("demo") else null
         if (testing && intent.hasExtra("texts")) lifecycleScope.launch { kotlinx.coroutines.delay(6000); app.questline.bt.Texts.rehearse() }
         if (testing) intent.getStringExtra("place")?.let { n -> place = Place.valueOf(n) }
@@ -100,7 +100,8 @@ class MainActivity : ComponentActivity() {
             "auth" -> { val code = u.getQueryParameter("code"); if (code != null) lifecycleScope.launch { Social.attempt(false) { Api.finish(code); Social.begin() }?.let { Social.problem.value = it } } else Social.problem.value = "Signing in was cancelled." }
             // Only ever answers the call that is ringing right now, whatever the link says.
             "call" -> Social.ringing.value?.takeIf { it.id == u.lastPathSegment }?.let { c -> withMic { Room.join(c); if (app.questline.social.Games.now.value != null) { app.questline.social.Keep.open(this); moveTaskToBack(true) } } }
-            "chat" -> { place = Place.Chats; chat = u.lastPathSegment }
+            "chat" -> { val id = u.lastPathSegment; val k = Social.world.value.home(id); if (k != null) { app.questline.home.Here.community = k.id; app.questline.home.Here.channels[k.id] = id.orEmpty(); place = Place.Community } else { place = Place.Chats; chat = id } }
+            "invite" -> app.questline.home.Here.invite = u.lastPathSegment?.lowercase()
             "join" -> Social.world.value.friends.firstOrNull { it.id == u.lastPathSegment }?.game?.let { app.questline.social.Games.join(this, it) }
             "do" -> { if (u.lastPathSegment == "mute" && Room.ui.value.on) Room.mute(); moveTaskToBack(true) }
             "friends" -> place = Place.Friends

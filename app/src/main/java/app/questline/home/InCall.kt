@@ -36,7 +36,7 @@ fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBa
     Row(verticalAlignment = Alignment.CenterVertically) {
         Dot(Icons.Rounded.CloseFullscreen, "Back to the app", 48.dp, C.Surface, onClick = onBack); Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) { Text(r.title.ifEmpty { "Call" }, style = ty.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            CallTime(r.since.takeIf { !r.starting }, if (r.starting) "Calling" else if (r.guests.isEmpty()) "Ringing" else "Connecting", color = if (r.since == null) C.Line else C.Muted) }
+            CallTime(r.since.takeIf { !r.starting }, if (r.call?.community != null || r.voice) (if (r.guests.isEmpty()) "You're the first one here" else "Connecting") else if (r.starting) "Calling" else if (r.guests.isEmpty()) "Ringing" else "Connecting", color = if (r.since == null) C.Line else C.Muted) }
         if (r.picture.isNotEmpty()) Text(r.picture, style = ty.bodySmall, color = C.Muted)
         Spacer(Modifier.width(14.dp)); Soft("Small window", icon = Icons.Rounded.PictureInPictureAlt, color = C.Surface, onClick = onMini)
     }

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -46,6 +47,9 @@ fun ink(i: Int) = Color(Hues[i.coerceIn(0, Hues.lastIndex)].second)
 @Composable
 fun Disc(p: Person, size: Dp, modifier: Modifier = Modifier, loud: () -> Float = { 0f }, dot: Color? = null, dim: Boolean = false, smooth: Boolean = false) = Box(modifier.size(size).semantics { contentDescription = p.name }, contentAlignment = Alignment.Center) {
     val c = hue(p.color); val voice = if (smooth) eased(loud) else loud
+    // The ring from Plus. It turns on big pictures, and stands still on small ones.
+    val ring = if (p.plus && size >= 34.dp) glow(p.style?.ring) else null
+    if (ring != null) { val t = if (size >= 80.dp) ticking(true) else ({ 0f }); Box(Modifier.fillMaxSize().drawBehind { val r = this.size.minDimension / 2; val w = r * 0.085f; rotate(t() * 24f) { drawCircle(Brush.sweepGradient(ring + ring.first()), r + w * 1.15f, style = Stroke(w)) } }) }
     Box(Modifier.fillMaxSize().drawBehind {
         val v = voice(); val r = this.size.minDimension / 2
         if (v > 0.02f) {
@@ -59,6 +63,19 @@ fun Disc(p: Person, size: Dp, modifier: Modifier = Modifier, loud: () -> Float =
     }
     if (dot != null) Box(Modifier.align(Alignment.BottomEnd).offset(-size * 0.03f, -size * 0.03f).size(maxOf(size * 0.24f, 14.dp)).clip(CircleShape).background(C.Bg), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize(0.68f).clip(CircleShape).background(dot)) }
 }
+
+/** Someone's name, in the colors they chose with Plus. */
+@Composable
+fun Name(p: Person, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, color: Color = C.Text, text: String = p.name) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val g = if (p.plus) glow(p.style?.name) else null
+    Text(text, Modifier.weight(1f, false), style = if (g != null) style.copy(brush = Brush.horizontalGradient(g)) else style, color = if (g != null) Color.Unspecified else color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (p.plus) { Spacer(Modifier.width(6.dp)); PlusMark((style.fontSize.value * 0.9f).dp) }
+}
+
+/** The little sign that somebody has Plus. */
+@Composable
+fun PlusMark(size: Dp) = Box(Modifier.size(size).semantics { contentDescription = "QuestLine Plus" }.drawBehind { val r = this.size.minDimension / 2; val b = Brush.linearGradient(glow("galaxy")!!); val w = r * 0.62f
+    drawRoundRect(b, Offset(center.x - w / 2, center.y - r), androidx.compose.ui.geometry.Size(w, r * 2), androidx.compose.ui.geometry.CornerRadius(w / 2)); drawRoundRect(b, Offset(center.x - r, center.y - w / 2), androidx.compose.ui.geometry.Size(r * 2, w), androidx.compose.ui.geometry.CornerRadius(w / 2)) })
 
 /** Voices are measured a few times a second. This glides between those, and only the ring is drawn again. */
 @Composable
@@ -129,9 +146,10 @@ fun Modifier.glow(a: Color, b: Color = Color(0xFF3E5BFF)): Modifier = drawBehind
     drawRect(Brush.radialGradient(listOf(b.copy(alpha = 0.20f), Color.Transparent), Offset(size.width * 0.10f, size.height * 1.08f), size.width * 0.55f))
 }
 
-/** A game's own icon, or a gamepad when it isn't on this headset. */
+/** The picture a game has in Meta's store. Until that's here, the icon it brings itself, or a gamepad. */
 @Composable
-fun GameIcon(pkg: String, size: Dp, modifier: Modifier = Modifier) {
-    val all by app.questline.social.Games.mine.collectAsState(); val pic = remember(all, pkg) { all.firstOrNull { it.pkg == pkg }?.icon?.asImageBitmap() }; val seen = lateFade(pic != null)
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(C.Raised), contentAlignment = Alignment.Center) { if (pic != null) Image(pic, null, Modifier.fillMaxSize().graphicsLayer { alpha = seen() }, contentScale = androidx.compose.ui.layout.ContentScale.Crop) else Icon(Icons.Rounded.SportsEsports, null, Modifier.size(size * 0.56f), tint = C.Muted) }
+fun GameIcon(pkg: String, name: String, size: Dp, modifier: Modifier = Modifier) {
+    val all by app.questline.social.Games.mine.collectAsState(); val n by app.questline.net.StoreArt.version.collectAsState(); val shop = remember(n, pkg) { app.questline.net.StoreArt.of(pkg, name)?.asImageBitmap() }
+    val pic = shop ?: remember(all, pkg) { all.firstOrNull { it.pkg == pkg }?.icon?.asImageBitmap() }; val seen = lateFade(pic != null)
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(C.Raised), contentAlignment = Alignment.Center) { if (pic != null) Image(pic, null, Modifier.fillMaxSize().graphicsLayer { alpha = seen() }, contentScale = androidx.compose.ui.layout.ContentScale.Crop) else Icon(Icons.Rounded.SportsEsports, null, Modifier.size(size * 0.56f), tint = C.Muted) }
 }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.Videocam
@@ -46,7 +47,8 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
     var writing by remember { mutableStateOf(false) }
     val open = t.chats.firstOrNull { it.key == t.open }
     Column(Modifier.weight(0.38f).widthIn(max = 420.dp).fillMaxHeight()) {
-        Soft("New text", Modifier.fillMaxWidth(), Icons.Rounded.Edit) { Texts.open(null); writing = true }
+        var gathering by remember { mutableStateOf(false) }; if (gathering) androidx.compose.ui.window.Dialog({ gathering = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { Gather(t) { gathering = false } }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Soft("New text", Modifier.weight(1f), Icons.Rounded.Edit) { Texts.open(null); writing = true }; Soft("Group", Modifier.weight(1f), Icons.Rounded.GroupAdd) { gathering = true } }
         Spacer(Modifier.height(12.dp))
         t.problem?.let { Problem(it) }
         val feed by Notices.ui.collectAsState()
@@ -55,6 +57,14 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
             Text("They aren't connected yet, so group texts show up under each person.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(10.dp))
             Soft("Connect them", icon = Icons.Rounded.Notifications, color = C.Raised) { onNotices() }
         }
+        if (t.hidden) Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Surface).padding(16.dp)) {
+            Text("Your iPhone hides its previews", style = ty.titleMedium); Spacer(Modifier.height(6.dp))
+            Text("That's why groups split up. On the iPhone: Settings, Notifications, Show Previews, Always.", style = ty.bodyMedium, color = C.Muted)
+        }
+        val guess = remember(t.chats) { Texts.guess(t.chats) }
+        guess?.let { g -> Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Raised).padding(16.dp)) {
+            Text(g.people.joinToString(" and ") { it.title.substringBefore(' ') } + " answer each other", style = ty.titleMedium); Spacer(Modifier.height(4.dp)); Text("Is that a group chat?", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Big("Yes, put it together") { Texts.gather(g.people.map { it.title to it.address }, "", g.ids) }; Soft("No") { Texts.notGroup(g) } } } }
         LazyColumn(Modifier.weight(1f)) {
             items(t.chats, { it.key }) { c ->
                 Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(18.dp)).paint(shade(if (c.key == t.open) C.Raised else C.Bg))
@@ -136,6 +146,18 @@ private fun Thread(c: Chat, groups: List<Chat>, s: Settings, onCall: () -> Unit)
     }
 }
 
+/** You know who is in your groups, even when the iPhone doesn't say. */
+@Composable
+private fun Gather(t: Inbox, onDone: () -> Unit) = app.questline.home.Sheet("iPhone group", onDone, 620.dp) {
+    var name by remember { mutableStateOf("") }; var on by remember { mutableStateOf(emptyMap<String, Pair<String, String>>()) }; var find by remember { mutableStateOf("") }
+    Text("Pick everyone in the group except you. Their texts land in it from now on, unless the iPhone says one was only for you.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(14.dp))
+    app.questline.home.Field(name, "Group name, like on your iPhone", { name = it }, max = 60); Spacer(Modifier.height(8.dp)); app.questline.home.Field(find, "Search", { find = it }); Spacer(Modifier.height(8.dp))
+    val all = remember(t.chats, t.book) { (t.chats.filter { !it.group && it.address.isNotEmpty() }.map { it.title to it.address } + t.book.map { it.name to it.number }).distinctBy { numberKey(it.second) } }
+    LazyColumn(Modifier.weight(1f, false).heightIn(max = 300.dp)) { items(all.filter { find.isBlank() || it.first.contains(find.trim(), true) || find.trim() in it.second }.take(60), { numberKey(it.second) }) { p -> val k = numberKey(p.second); val sel = k in on
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Checkbox) { on = if (sel) on - k else on + (k to p) }.padding(horizontal = 10.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) { Face(p.first, 42.dp, address = p.second); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text(p.first, style = ty.titleMedium, maxLines = 1); Text(p.second, style = ty.bodySmall, color = C.Muted) }; Icon(if (sel) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (sel) C.Line else C.Muted) } } }
+    Spacer(Modifier.height(16.dp)); Big(if (on.size < 2) "Pick at least two" else "Make the group", enabled = on.size >= 2) { Texts.gather(on.values.toList(), name); onDone() }
+}
+
 /** Texts that came in without a notification don't say they're from a group. Here you say it. */
 @Composable
 private fun ColumnScope.Sort(c: Chat, groups: List<Chat>, onDone: () -> Unit) {
@@ -180,7 +202,8 @@ private fun ColumnScope.People(c: Chat, onDone: () -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     val good = list.isNotEmpty() && list.all { it.address.isNotEmpty() }
-    Big("This is everyone", enabled = good) { Texts.setMembers(c.key, list, true); onDone() }
+    Toggle("Their texts land here", "When the iPhone doesn't say where a text belongs.", c.catches) { Texts.catches(c.key, it) }; Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Big("This is everyone", enabled = good) { Texts.setMembers(c.key, list, true); onDone() }; var sure by remember { mutableStateOf(false) }; Soft(if (sure) "Delete it here" else "Delete group", icon = Icons.Rounded.Delete) { if (sure) Texts.forget(c.key) else sure = true } }
 }
 
 @Composable

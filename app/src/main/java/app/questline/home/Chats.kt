@@ -89,24 +89,29 @@ fun day(at: Long): String { val z = java.time.ZoneId.systemDefault(); val d = ja
     return when { d == now -> "Today"; d == now.minusDays(1) -> "Yesterday"; d.isAfter(now.minusDays(7)) -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()); else -> d.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)) } }
 
 private val LINK = Regex("https?://[^\\s<>\"]+[^\\s<>\".,!?)]")
-private fun linked(text: String, color: Color): AnnotatedString = buildAnnotatedString { var at = 0
-    LINK.findAll(text).forEach { m -> append(text.substring(at, m.range.first)); withLink(LinkAnnotation.Url(m.value, TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline)))) { append(m.value) }; at = m.range.last + 1 }; append(text.substring(at)) }
+/** An invite somebody pasted or sent. */
+private val INVITE = Regex("QuestLine invite: ([a-z2-9]{8})", RegexOption.IGNORE_CASE)
+private fun linked(text: String, color: Color, me: String? = null): AnnotatedString = buildAnnotatedString { var at = 0
+    LINK.findAll(text).forEach { m -> append(text.substring(at, m.range.first)); withLink(LinkAnnotation.Url(m.value, TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline)))) { append(m.value) }; at = m.range.last + 1 }; append(text.substring(at))
+    if (me != null) Regex("@(" + Regex.escape(me) + "|everyone)(?![\\w])", RegexOption.IGNORE_CASE).findAll(text).forEach { addStyle(SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight(600), background = color.copy(alpha = 0.18f)), it.range.first, it.range.last + 1) } }
 
 /** What you were writing, kept while you look at another chat. */
 private val unsent = mutableStateMapOf<String, String>()
+/** Any reaction works with Plus. These are one press away. */
+private val MORE = listOf("🤣", "😭", "💀", "👀", "🙏", "👏", "💯", "🎉", "😎", "🤔", "😡", "🥶", "🤯", "😴", "🙌", "💪", "🫡", "🤝", "✨", "⚡", "🏆", "🦍", "🍌", "🎁", "🎄", "❄️", "🚀", "🐐")
 private val EMOJI = listOf("❤️", "😂", "👍", "👎", "😮", "😢", "🔥", "🎮")
 
 @Composable
-private fun Conversation(c: Talk, w: World, now: Long, spot: String?, onAdd: (Talk?) -> Unit, onGone: () -> Unit, onView: (Note) -> Unit) = Column(Modifier.fillMaxSize().padding(20.dp)) {
+internal fun Conversation(c: Talk, w: World, now: Long, spot: String?, onAdd: (Talk?) -> Unit, onGone: () -> Unit, onSide: (() -> Unit)? = null, onEdit: (() -> Unit)? = null, onView: (Note) -> Unit) = Column(Modifier.fillMaxSize().padding(20.dp)) {
     val me = w.me?.id; val all by Social.notes.collectAsState(); val whole by Social.whole.collectAsState(); val list = all[c.id]; var info by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope(); val call = w.calls.firstOrNull { it.chat == c.id }
     val friend = c.group || w.friends.any { it.id == c.other(me)?.id }; val typing by Social.typing.collectAsState(); val writers = typing.keys.filter { it.first == c.id }.mapNotNull { k -> c.people.firstOrNull { it.id == k.second }?.name }
     var chosen by remember { mutableStateOf<String?>(null) }; var reply by remember { mutableStateOf<Note?>(null) }; var editing by remember { mutableStateOf<Note?>(null) }; var gallery by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TalkDisc(c, me, 54.dp, now); Spacer(Modifier.width(14.dp))
+        if (c.community != null) Icon(if (c.mods) Icons.Rounded.Campaign else Icons.Rounded.Tag, null, Modifier.size(30.dp), C.Line) else TalkDisc(c, me, 54.dp, now); Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) { Text(c.title(me), style = ty.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             AnimatedContent(when { writers.isEmpty() -> null; !c.group -> "Typing"; writers.size == 1 -> "${writers[0]} is typing"; else -> "${writers.size} people are typing" }, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) }, label = "typing") { t ->
-                if (t != null) Row(verticalAlignment = Alignment.CenterVertically) { Text(t, style = ty.bodyMedium, color = C.Line); Spacer(Modifier.width(8.dp)); Dots() } else Text(if (c.group) "${c.people.size} people" else c.other(me)?.let { ago(ms(it.seen), now) }.orEmpty(), style = ty.bodyMedium, color = C.Muted) } }
-        Dot(Icons.Rounded.Info, "About this chat") { info = !info }; Spacer(Modifier.width(10.dp)); Big(if (call != null) "Join" else "Call", C.Answer, Icons.Rounded.Call, friend) { if (call != null) Room.join(call) else Room.start(c.id, c.title(me)) }
+                if (t != null) Row(verticalAlignment = Alignment.CenterVertically) { Text(t, style = ty.bodyMedium, color = C.Line); Spacer(Modifier.width(8.dp)); Dots() } else Text(if (c.community != null) c.topic.ifEmpty { if (c.people.size > 1) "${c.people.size} people" else "" } else if (c.group) "${c.people.size} people" else c.other(me)?.let { ago(ms(it.seen), now) }.orEmpty(), style = ty.bodyMedium, color = C.Muted) } }
+        if (c.community != null) { onEdit?.let { Dot(Icons.Rounded.Tune, "Channel settings", onClick = it); Spacer(Modifier.width(10.dp)) }; onSide?.let { Dot(Icons.Rounded.Group, "People", onClick = it) } } else { Dot(Icons.Rounded.Info, "About this chat") { info = !info }; Spacer(Modifier.width(10.dp)); Big(if (call != null) "Join" else "Call", C.Answer, Icons.Rounded.Call, friend) { if (call != null) Room.join(call) else Room.start(c.id, c.title(me)) } }
     }
     Spacer(Modifier.height(14.dp))
     // Editing borrows the text field. Your own draft comes back afterwards.
@@ -126,7 +131,7 @@ private fun Conversation(c: Talk, w: World, now: Long, spot: String?, onAdd: (Ta
         else { val back = remember(list) { list.asReversed() }; val mineLast = remember(list) { list.lastOrNull { it.from == me && !it.gone }?.id }
             LazyColumn(Modifier.fillMaxSize(), state, reverseLayout = true) { itemsIndexed(back, { _, n -> n.id }, { _, n -> n.media?.kind ?: "text" }) { i, n ->
                 val above = back.getOrNull(i + 1); val below = back.getOrNull(i - 1); val fresh = above == null || day(above.at) != day(n.at); val opens = fresh || above == null || above.from != n.from || n.at - above.at > 600_000; val closes = below == null || below.from != n.from || below.at - n.at > 600_000
-                val read = if (n.id == mineLast && n.sent == Sent.Yes) { val r = c.reads.orEmpty().filterValues { ms(it) >= n.at }.keys; val others = c.people.count { it.id != me }; if (r.isEmpty()) "Sent" else if (!c.group) "Read" else if (r.size >= others) "Read by everyone" else "Read by ${r.size}" } else null
+                val read = if (n.id == mineLast && n.sent == Sent.Yes) { val r = c.reads.orEmpty().filterValues { ms(it) >= n.at }.keys; val others = c.people.count { it.id != me }; if (r.isEmpty() || c.community != null) "Sent" else if (!c.group) "Read" else if (r.size >= others) "Read by everyone" else "Read by ${r.size}" } else null
                 Column(Modifier.fillMaxWidth().animateItem()) {
                     if (fresh) Text(day(n.at), style = ty.bodySmall, color = C.Muted, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp, bottom = 4.dp))
                     Bubble(n, c, me, opens, closes, read, chosen == n.id, lit == n.id, friend, { chosen = if (chosen == n.id) null else n.id }, { onView(n) }, { scope.launch { jump(it) } }, { stop(); reply = n; chosen = null }, { if (editing == null) kept = unsent[c.id].orEmpty(); editing = n; reply = null; chosen = null; unsent[c.id] = n.body })
@@ -135,7 +140,8 @@ private fun Conversation(c: Talk, w: World, now: Long, spot: String?, onAdd: (Ta
         androidx.compose.animation.AnimatedVisibility(remember { derivedStateOf { state.firstVisibleItemIndex > 6 } }.value, Modifier.align(Alignment.BottomEnd).padding(8.dp), fadeIn(tween(160)) + scaleIn(tween(160), 0.8f), fadeOut(tween(120)) + scaleOut(tween(120), 0.8f)) { Dot(Icons.Rounded.ArrowDownward, "Newest message") { scope.launch { state.scrollToItem(0) } } }
     }
     Spacer(Modifier.height(12.dp))
-    if (!friend) Text("You need to be friends to text each other.", style = ty.bodyLarge, color = C.Muted)
+    if (c.mods && c.rank < 1) Text("Only the people who run this room can post here.", style = ty.bodyLarge, color = C.Muted)
+    else if (!friend) Text("You need to be friends to text each other.", style = ty.bodyLarge, color = C.Muted)
     else Writer(c, me, reply, editing, { reply = null; stop() }, { gallery = true })
     if (gallery) Dialog({ gallery = false }, DialogProperties(usePlatformDefaultWidth = false)) { Gallery({ gallery = false }) { l, t -> Social.send(c.id, l, t, reply?.quote); reply = null } }
 }
@@ -154,7 +160,7 @@ private fun Bubble(n: Note, c: Talk, me: String?, opens: Boolean, closes: Boolea
             if (!mine && c.group) { if (closes) Disc(who ?: Person("", name = "?", color = 7), 34.dp) else Spacer(Modifier.width(34.dp)); Spacer(Modifier.width(10.dp)) }
             if (mine && done) More(more, onChoose)
             Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                if (opens && !mine && c.group) Text(who?.name ?: "Someone who left", style = ty.bodySmall, color = who?.let { hue(it.color) } ?: C.Muted, modifier = Modifier.padding(start = 14.dp, bottom = 3.dp))
+                if (opens && !mine && c.group) Name(who ?: Person("", name = "Someone who left"), ty.bodySmall, Modifier.padding(start = 14.dp, bottom = 3.dp), who?.let { hue(it.color) } ?: C.Muted)
                 n.reply?.let { q -> val by = if (q.from == me) "You" else c.people.firstOrNull { it.id == q.from }?.name ?: "Someone who left"
                     Row(Modifier.padding(bottom = 3.dp).widthIn(max = 380.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(C.Raised.copy(alpha = 0.6f)).clickable(role = Role.Button) { onQuote(q.id) }) { Box(Modifier.width(4.dp).fillMaxHeight().background(C.Line)); Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) { Text(by, style = ty.bodySmall, color = C.Line); Text(words(q.body, q.kind, q.gone), style = ty.bodyMedium, color = C.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis) } } }
                 val ink = if (mine) C.Bg else C.Text; val back = remember(mine, C.look, C.Mine) { if (mine) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(C.Line, androidx.compose.ui.graphics.Color.White, 0.28f), C.Line)) else androidx.compose.ui.graphics.SolidColor(C.Raised) }
@@ -162,8 +168,9 @@ private fun Bubble(n: Note, c: Talk, me: String?, opens: Boolean, closes: Boolea
                 else {
                     if (n.media != null && n.media.kind != "voice") Picture(n, if (n.body.isEmpty()) shape else RoundedCornerShape(r), onView)
                     if (n.media?.kind == "voice") Box(Modifier.clip(shape).background(back).padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) { VoiceNote(n, ink) }
-                    if (n.body.isNotEmpty()) { if (n.media != null) Spacer(Modifier.height(3.dp)); Text(remember(n.body, ink) { linked(n.body, ink) }, style = ty.bodyLarge, color = ink, modifier = Modifier.widthIn(max = 430.dp).clip(shape).background(back).clickable { if (n.sent == Sent.No) Social.retry(n) else if (done) onChoose() }.padding(horizontal = 16.dp, vertical = 10.dp)) }
+                    if (n.body.isNotEmpty()) { if (n.media != null) Spacer(Modifier.height(3.dp)); Text(remember(n.body, ink) { linked(n.body, ink, if (c.community != null) Social.me?.username else null) }, style = ty.bodyLarge, color = ink, modifier = Modifier.widthIn(max = 430.dp).clip(shape).background(back).clickable { if (n.sent == Sent.No) Social.retry(n) else if (done) onChoose() }.padding(horizontal = 16.dp, vertical = 10.dp)) }
                 }
+                if (!n.gone) INVITE.find(n.body)?.let { m -> Spacer(Modifier.height(6.dp)); Soft("See the room", icon = Icons.Rounded.Forum) { Here.invite = m.groupValues[1].lowercase() } }
                 if (n.reactions.isNotEmpty()) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) { n.reactions.groupBy { it.emoji }.forEach { (e, l) -> val on = l.any { it.who == me }
                     Row(Modifier.clip(CircleShape).background(if (on) C.Line.copy(alpha = 0.3f) else C.Raised).clickable(may, role = Role.Button) { Social.react(n, e) }.padding(horizontal = 10.dp, vertical = 4.dp)) { Text(e, style = ty.bodyMedium); if (l.size > 1) { Spacer(Modifier.width(5.dp)); Text("${l.size}", style = ty.bodyMedium) } } } }
                 if (n.sent == Sent.No) Row(verticalAlignment = Alignment.CenterVertically) { Text("Not sent", style = ty.bodySmall, color = C.End); TextButton({ Social.retry(n) }) { Text("Try again", color = C.Line) }; TextButton({ Social.drop(n) }) { Text("Remove", color = C.Muted) } }
@@ -174,7 +181,9 @@ private fun Bubble(n: Note, c: Talk, me: String?, opens: Boolean, closes: Boolea
         AnimatedVisibility(chosen && done, Modifier.align(if (mine) Alignment.End else Alignment.Start), fadeIn(tween(140)) + expandVertically(tween(180)), fadeOut(tween(100)) + shrinkVertically(tween(150))) {
             Column(Modifier.padding(top = 6.dp, bottom = 6.dp, start = if (!mine && c.group) 44.dp else 0.dp).clip(RoundedCornerShape(20.dp)).background(C.Bg).padding(8.dp)) {
                 if (may) Row { EMOJI.forEach { e -> val h = remember { MutableInteractionSource() }; Box(Modifier.size(46.dp).touch(h).clip(CircleShape).background(hovered(if (n.reactions.any { it.who == me && it.emoji == e }) C.Line.copy(alpha = 0.35f) else C.Bg, h)).clickable(h, ripple(), role = Role.Button) { Social.react(n, e); onChoose() }, contentAlignment = Alignment.Center) { Text(e, style = ty.titleLarge) } } }
+                if (may && Social.me?.plus == true) Row(Modifier.widthIn(max = 400.dp).horizontalScroll(rememberScrollState())) { MORE.forEach { e -> Box(Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button) { Social.react(n, e); onChoose() }, contentAlignment = Alignment.Center) { Text(e, style = ty.titleLarge) } } }
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!mine && c.community != null && c.rank > rankOf(who?.role)) Soft("Take down", icon = Icons.Rounded.Delete) { Social.takeDown(n); onChoose() }
                     if (may) Soft("Reply", icon = Icons.AutoMirrored.Rounded.Reply, onClick = onReply)
                     if (n.body.isNotEmpty()) Soft("Copy", icon = Icons.Rounded.ContentCopy) { clip.setText(AnnotatedString(n.body)); onChoose() }
                     if (mine && may) { if (n.body.isNotEmpty() && System.currentTimeMillis() - n.at < 14 * 60_000) Soft("Edit", icon = Icons.Rounded.Edit, onClick = onEdit); Soft("Unsend", icon = Icons.Rounded.Delete) { Social.unsend(n); onChoose() } }
@@ -204,7 +213,7 @@ private fun Writer(c: Talk, me: String?, reply: Note?, editing: Note?, onDone: (
         Box(Modifier.size(18.dp).graphicsLayer { scaleX = 0.7f + l * 0.7f; scaleY = scaleX }.clip(CircleShape).background(C.End)); Spacer(Modifier.width(14.dp)); Text("Recording  ${clock(secs.toLong())}", style = ty.titleMedium, modifier = Modifier.weight(1f)); Dot(Icons.AutoMirrored.Rounded.Send, "Send voice message", 52.dp, C.Line, C.Bg) { finish() } }
     else Row(verticalAlignment = Alignment.Bottom) {
         if (editing == null) { Dot(Icons.Rounded.AddPhotoAlternate, "Send photos, videos or GIFs", 56.dp, onClick = onGallery); Spacer(Modifier.width(10.dp)) }
-        OutlinedTextField(text, { unsent[c.id] = it.take(2000); if (it.isNotBlank() && editing == null) Social.type(c.id) }, Modifier.weight(1f), maxLines = 4, placeholder = { Text("Message", style = ty.bodyLarge, color = C.Muted) }, textStyle = ty.bodyLarge, shape = RoundedCornerShape(22.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions { go() }, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.Line, unfocusedBorderColor = C.Raised, cursorColor = C.Line))
+        OutlinedTextField(text, { unsent[c.id] = it.take(if (Social.me?.plus == true) 4000 else 2000); if (it.isNotBlank() && editing == null) Social.type(c.id) }, Modifier.weight(1f), maxLines = 4, placeholder = { Text("Message", style = ty.bodyLarge, color = C.Muted) }, textStyle = ty.bodyLarge, shape = RoundedCornerShape(22.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions { go() }, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.Line, unfocusedBorderColor = C.Raised, cursorColor = C.Line))
         Spacer(Modifier.width(10.dp))
         AnimatedContent(text.isBlank() && editing == null, transitionSpec = { (fadeIn(tween(140)) + scaleIn(tween(140), 0.8f)) togetherWith (fadeOut(tween(90)) + scaleOut(tween(90), 0.8f)) }, label = "send") { empty ->
             if (empty) Dot(Icons.Rounded.Mic, "Record a voice message", 56.dp) { if (x.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) talk() else ask.launch(android.Manifest.permission.RECORD_AUDIO) }

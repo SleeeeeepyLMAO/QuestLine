@@ -57,7 +57,7 @@ object Games {
     const val COMMAND = "adb shell appops set app.questline GET_USAGE_STATS allow"
 
     fun start(c: Context) {
-        load(c); if (watching?.isActive == true) return
+        app.questline.net.StoreArt.load(c); load(c); if (watching?.isActive == true) return
         runCatching { c.applicationContext.registerReceiver(sleep, IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }) }
         since = System.currentTimeMillis() - 4 * 3_600_000
         watching = scope.launch { while (isActive) { runCatching { check() }.onFailure { if (it is CancellationException) throw it; Phone.log("Games: ${it.message}") }; delay(8000) } }

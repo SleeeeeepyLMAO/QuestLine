@@ -45,43 +45,36 @@ fun Past(w: World, onChat: (String) -> Unit) = Column(Modifier.fillMaxSize()) {
 
 @Composable
 internal fun Block(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().trim(title.length, 26.dp).clip(RoundedCornerShape(26.dp)).glass(26.dp, C.Surface).padding(horizontal = 24.dp, vertical = 20.dp)) { Text(title, style = ty.headlineMedium); Spacer(Modifier.height(10.dp)); content() }
-/** Every theme as a small picture of itself. The first one follows the calendar. */
-@Composable
-private fun Looks(saved: Int) = FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    (listOf(-1) + listOf(Look.Christmas, Look.Winter, Look.Spring, Look.Summer, Look.Fall, Look.Classic).map { it.ordinal }).forEach { k ->
-        val look = Look.pick(k); val on = k == saved || k == -1 && saved !in Look.entries.indices; val i = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }; val rim by shade(if (on) C.Line else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
-        Box(Modifier.size(172.dp, 108.dp).touch(i).clip(RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Color(look.solid)).border(if (on) 3.dp else 1.dp, rim, RoundedCornerShape(20.dp)).selectable(on, i, ripple(), role = Role.RadioButton) { Prefs.set { copy(look = k) } }) {
-            look.art?.let { Image(androidx.compose.ui.res.painterResource(it), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.BottomCenter) }
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color(look.bg).copy(alpha = 0.88f))))
-            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 10.dp)) { Text(if (k == -1) "Automatic" else look.label, style = ty.titleMedium, maxLines = 1); if (k == -1) Text("Now ${look.label}", style = ty.bodySmall, color = C.Muted, maxLines = 1) }
-            if (on) Icon(Icons.Rounded.CheckCircle, "Chosen", Modifier.align(Alignment.TopEnd).padding(10.dp).size(24.dp), tint = C.Line)
-        }
-    }
-}
 private fun day(s: String) = DateTimeFormatter.ofPattern("MMMM d").format(Instant.ofEpochMilli(ms(s)).atZone(ZoneId.systemDefault()))
 
 @Composable
 fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: () -> Unit, onDev: () -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     val c = LocalContext.current; val scope = rememberCoroutineScope(); val now = System.currentTimeMillis(); val me = w.me; var said by remember { mutableStateOf<String?>(null) }; var code by remember { mutableStateOf<String?>(null) }; var bye by remember { mutableStateOf(false) }; var report by remember { mutableStateOf(false) }
     fun run(ok: String, what: suspend () -> Unit) { scope.launch { said = Social.attempt { what() } ?: ok } }
+    var shop by remember { mutableStateOf(false) }; if (shop) androidx.compose.ui.window.Dialog({ shop = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { PlusSheet { shop = false } }
     Title("You")
     if (me != null) Block("Profile") {
         var name by remember(me.name) { mutableStateOf(me.name) }; var user by remember(me.username) { mutableStateOf(me.username) }; val nameWait = me.nameFree?.takeIf { ms(it) > now }; val userWait = me.usernameFree?.takeIf { ms(it) > now }
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            var photo by remember { mutableStateOf(false) }; if (photo) androidx.compose.ui.window.Dialog({ photo = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { PhotoSheet(me.photo) { photo = false } }
+            var photo by remember { mutableStateOf(false) }; if (photo) androidx.compose.ui.window.Dialog({ photo = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { PhotoSheet(me.photo, { photo = false }) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) { Disc(me.person.copy(name = name.ifBlank { me.name }), 132.dp, Modifier.padding(6.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { photo = true }); Spacer(Modifier.height(12.dp)); Soft(if (me.photo == null) "Add picture" else "Change picture", icon = Icons.Rounded.PhotoCamera) { photo = true } }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Field(name, "Display name", { name = it }, Modifier.weight(1f), max = 32); if (name.isNotBlank() && name.trim() != me.name) { Spacer(Modifier.width(12.dp)); Big("Save", enabled = nameWait == null) { run("Display name changed.") { Api.rpc("rename_me") { put("name", name.trim()) } } } } }
                 Text(if (nameWait != null) "You can change this again on ${day(nameWait)}." else "You can change this every 7 days.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) { Field(user, "Username", { user = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '_' || x == '.' } }, Modifier.weight(1f), max = 20, lead = "@"); if (user.length >= 3 && user != me.username) { Spacer(Modifier.width(12.dp)); Big("Save", enabled = userWait == null) { run("Username changed.") { Api.rpc("change_username") { put("username", user) } } } } }
                 Text(if (userWait != null) "You can change this again on ${day(userWait)}." else "You can change this every 30 days.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                var about by remember(me.about) { mutableStateOf(me.about) }; Row(verticalAlignment = Alignment.CenterVertically) { Field(about, "About you", { about = it }, Modifier.weight(1f), max = 190); if (about.trim() != me.about) { Spacer(Modifier.width(12.dp)); Big("Save") { run("Saved.") { Api.rpc("set_about") { put("about", about.trim()) } } } } }; Spacer(Modifier.height(14.dp))
                 Swatches(me.color) { i -> run("Color changed.") { Api.rpc("set_color") { put("color", i) } } }
             }
         }
         val told = rememberLast(said); Reveal(said != null) { Text(told.orEmpty(), style = ty.bodyLarge, color = C.Line, modifier = Modifier.padding(top = 14.dp)) }
     }
+    if (me != null) Block("QuestLine Plus") {
+        Text(if (me.plus) (if (me.plusRenews) "Thank you. It renews on ${date(ms(me.plusUntil))}." else "Yours until ${date(ms(me.plusUntil))}.") else "More themes, your own colors, a glowing ring and more space.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(16.dp))
+        Styles(me); Spacer(Modifier.height(18.dp)); if (me.plus) Soft("About Plus", icon = Icons.Rounded.AutoAwesome) { shop = true } else Big("See what's in it", icon = Icons.Rounded.AutoAwesome) { shop = true }
+    }
     Block("Theme") {
-        Looks(s.look); Spacer(Modifier.height(8.dp))
+        Looks(s, me?.plus == true) { shop = true }; Spacer(Modifier.height(14.dp))
         Toggle("Moving picture", "Snow, petals, fireflies or leaves drifting behind the app. It stops when the window is closed.", s.moving) { Prefs.set { copy(moving = it) } }
         Toggle("Decorations", "Snow on the buttons, hats at Christmas, flowers and leaves.", s.deco) { Prefs.set { copy(deco = it) } }
     }

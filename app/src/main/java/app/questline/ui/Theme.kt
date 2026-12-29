@@ -27,23 +27,26 @@ val HueNames = listOf("Blue", "Mint", "Cyan", "Violet", "Rose", "Pink", "Lime", 
 object C {
     /** The theme. Everything below follows it, so changing it repaints the whole app. */
     var look by mutableStateOf(Look.today())
+    var skin by mutableStateOf(Look.today().skin)
+    /** What drifts through it. Your own theme can borrow any. */
+    var bits by mutableStateOf(Look.today().bits)
     /** Snow on the buttons, hats and flowers. */
     var deco by mutableStateOf(true)
     /** Behind a call, darker than everything else so the people stand out. */
-    val Stage get() = Color(look.stage)
-    val Bg get() = Color(look.bg)
+    val Stage get() = Color(skin.stage)
+    val Bg get() = Color(skin.bg)
     /** Cards. The painting shines through a little, but never enough to make words hard to read. */
-    val Surface get() = Color(look.solid).copy(alpha = if (look == Look.Classic) 1f else 0.80f)
+    val Surface get() = Color(skin.solid).copy(alpha = if (look == Look.Classic) 1f else 0.80f)
     /** The same without the painting, for windows on top. */
-    val Solid get() = Color(look.solid)
-    val Raised get() = Color(look.raised)
+    val Solid get() = Color(skin.solid)
+    val Raised get() = Color(skin.raised)
     val Text = Color(0xFFF6F8FF)
-    val Muted get() = Color(look.muted)
+    val Muted get() = Color(skin.muted)
     /** Your own color, the one friends see. */
     var Mine by mutableStateOf(Color(Hues[0].first))
     /** Buttons and highlights: the season's color, or your own in Classic. */
-    val Line get() = if (look == Look.Classic) Mine else Color(look.accent)
-    val Second get() = Color(look.second)
+    val Line get() = if (look == Look.Classic) Mine else Color(skin.accent)
+    val Second get() = Color(skin.second)
     val Answer = Color(0xFF4BD693)
     val End = Color(0xFFFF6F85)
 }
@@ -55,9 +58,10 @@ private fun st(size: Int, line: Int, w: Int = 400) = TextStyle(fontFamily = Lexe
 
 @Composable
 fun QuestLineTheme(content: @Composable () -> Unit) {
+    val world by app.questline.social.Social.world.collectAsState(); val plus = world.me?.plus == true
     // Looks at the calendar now and then, so the theme also changes while the app stays open.
     val s by app.questline.bt.Prefs.now.collectAsState(); val day by produceState(java.time.LocalDate.now()) { while (true) { kotlinx.coroutines.delay(300_000); value = java.time.LocalDate.now() } }
-    remember(s.look, s.deco, day) { C.look = Look.pick(s.look); C.deco = s.deco; 0 }
+    remember(s.look, s.deco, s.mixA, s.mixB, s.mixBits, plus, day) { val l = Look.pick(s.look, plus); C.look = l; C.skin = if (l == Look.Custom) Look.mix(s.mixA, s.mixB) else l.skin; C.bits = if (l == Look.Custom) Bits.entries.getOrElse(s.mixBits) { Bits.None } else l.bits; C.deco = s.deco; 0 }
     MaterialTheme(
     colorScheme = darkColorScheme(primary = C.Line, onPrimary = C.Bg, background = C.Bg, onBackground = C.Text, surface = C.Bg, onSurface = C.Text,
         surfaceVariant = C.Raised, onSurfaceVariant = C.Muted, outline = C.Raised, error = C.End),

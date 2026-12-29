@@ -13,6 +13,17 @@ const newCode = () => { const a = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", b = crypto.
 const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const allowed = async (key: string, most: number, minutes: number) => (await rpc("account_tries", { key, most, minutes })).data === true;
 
+async function stopPaying(person: string) {
+  const key = Deno.env.get("STRIPE_KEY"), api = (Deno.env.get("STRIPE_API") || "https://api.stripe.com") + "/v1/subscriptions"; if (!key) return true;
+  const c = await rpc("plus_customer", { who: person }); if (!c.ok) return false; if (!c.data) return true;
+  const headers = { authorization: "Bearer " + key, "stripe-version": "2024-06-20" };
+  try {
+    const l = await fetch(api + "?limit=20&customer=" + encodeURIComponent(c.data), { headers }); if (!l.ok) return false;
+    for (const s of (await l.json()).data ?? []) if (!(await fetch(api + "/" + s.id, { method: "DELETE", headers })).ok) return false;
+    return true;
+  } catch { return false; }
+}
+
 async function signIn(email: string, password: string) {
   const r = await ask("/auth/v1/token?grant_type=password", { email, password }, anon);
   return r.ok ? { access_token: r.data.access_token, refresh_token: r.data.refresh_token, expires_in: r.data.expires_in } : null;
@@ -56,8 +67,10 @@ Deno.serve(async (r) => {
     if (!me.ok || !me.data?.id) return no("signed_out", 401);
     if (b.action === "new_code") { const code = newCode(); await rpc("account_set_code", { person: me.data.id, code: plain(code) }); return reply({ recovery: code }); }
     if (b.action === "delete") {
+      // Someone who pays for Plus must not keep paying for an account that's gone, so that ends first.
+      if (!await stopPaying(me.data.id)) return no("still_paying");
       // Picture files don't go away with the account by themselves.
-      const files = await ask("/storage/v1/object/list/faces", { prefix: me.data.id, limit: 20 });
+      const files = await ask("/storage/v1/object/list/faces", { prefix: me.data.id, limit: 100 });
       if (files.ok && files.data?.length) await ask("/storage/v1/object/faces", { prefixes: files.data.map((f: any) => me.data.id + "/" + f.name) }, secret, secret, "DELETE");
       for (let i = 0; i < 5; i++) {
         const sent = await rpc("account_files", { person: me.data.id }); if (!sent.ok || !sent.data?.length) break;

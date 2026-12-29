@@ -25,6 +25,8 @@ object Social {
     /** Chats whose oldest message is already here. */
     val whole = MutableStateFlow<Set<String>>(emptySet())
     val ringing = MutableStateFlow<CallCard?>(null)
+    /** The people of each community you opened. */
+    val crowd = MutableStateFlow<Map<String, List<Person>>>(emptyMap())
     /** True once the server answered at least once since signing in. */
     val known = MutableStateFlow(false)
     @Volatile var looking: String? = null; private set
@@ -55,7 +57,7 @@ object Social {
 
     private fun forget() {
         ticking?.cancel(); ticking = null; stopRinging(); Room.hangUp(); mailbox = null; Line.close(); known.value = false
-        drafts.clear(); ready.clear(); typing.value = emptyMap(); scope.launch(Dispatchers.IO) { Files.clear() }; world.value = World(); notes.value = emptyMap(); whole.value = emptySet(); Server.store.edit().remove("world").apply(); LineService.stop(context); Games.stop()
+        drafts.clear(); ready.clear(); typing.value = emptyMap(); scope.launch(Dispatchers.IO) { Files.clear() }; world.value = World(); crowd.value = emptyMap(); notes.value = emptyMap(); whole.value = emptySet(); Server.store.edit().remove("world").apply(); LineService.stop(context); Games.stop()
     }
 
     fun refresh() {
@@ -63,9 +65,9 @@ object Social {
         refreshing = scope.launch {
             do { again = false; try {
                 val w = json.decodeFromJsonElement<World>(Api.rpc("home"))
-                world.value = w.copy(chats = w.chats.map { if (it.id == looking && Screen.visible) it.copy(unread = 0) else it }.inOrder()); known.value = true
+                world.value = w.copy(chats = w.chats.map { if (it.id == looking && Screen.visible) it.copy(unread = 0) else it }.inOrder(), communities = w.communities.map { k -> k.copy(channels = k.channels.map { if (it.id == looking && Screen.visible) it.copy(unread = 0) else it }) }); known.value = true
                 // Something may have come into the open chat while the line was down.
-                looking?.let { l -> val last = w.chats.firstOrNull { it.id == l }?.last?.id; if (last != null && notes.value[l]?.none { it.id == last } == true) scope.launch { pull(l) } }
+                looking?.let { l -> val last = w.chats.firstOrNull { it.id == l }?.last?.id ?: w.communities.firstNotNullOfOrNull { k -> k.channels.firstOrNull { it.id == l } }?.last; if (last != null && notes.value[l]?.none { it.id == last } == true) scope.launch { pull(l) } }
                 Server.store.edit().putString("world", json.encodeToString(w)).apply()
                 w.me?.let { listen(it.id) }
                 if (ringing.value != null && w.calls.none { it.id == ringing.value?.id && it.people.any { p -> p.who.id == w.me?.id && p.state == "ringing" } }) stopRinging()
@@ -92,6 +94,12 @@ object Social {
                 if (world.value.blocked.any { it.id == from.id }) return
                 val raw = json.decodeFromJsonElement<Raw>(d); val n = raw.note(); quiet(chat, from.id)
                 val seen = looking == chat && Screen.visible
+                val home = world.value.home(chat)
+                if (home != null) { put(n); if (!seen) channel(chat) { it.copy(unread = it.unread + 1, last = n.id) }
+                    val c = home.channels.first { it.id == chat }; val loud = rankOf(crowd.value[home.id]?.firstOrNull { it.id == from.id }?.role ?: if (from.id == home.owner) "owner" else null) > 0
+                    // A busy channel would never stop buzzing. Only being named makes a pop-up.
+                    if (seen) read(chat) else if (!c.muted && named(n.body, loud)) Pop.message(context, from, home.talk(c.copy(name = "${c.name}, ${home.name}"), emptyList()), words(n.body, n.media?.kind))
+                    if (crowd.value[home.id]?.none { it.id == from.id } == true) people(home.id); stale(); return }
                 put(n); world.update { w -> w.copy(chats = w.chats.map { if (it.id == chat) it.copy(last = Last(n.id, n.body, raw.at, from.id, n.media?.kind), at = raw.at, unread = if (seen) 0 else it.unread + 1) else it }.inOrder()) }
                 if (world.value.chats.none { it.id == chat }) refresh()
                 if (seen) read(chat) else { val t = world.value.chats.firstOrNull { it.id == chat }; if (t?.muted != true) Pop.message(context, from, t, words(n.body, n.media?.kind)) }
@@ -105,6 +113,8 @@ object Social {
                 world.update { w -> w.copy(chats = w.chats.map { if (it.id == c) it.copy(reads = it.reads.orEmpty() + (who to at)) else it }) } }
             "typing" -> { val c = d.getValue("chat").jsonPrimitive.content; val who = d.getValue("who").jsonPrimitive.content; if (world.value.blocked.any { it.id == who }) return
                 val key = c to who; typing.update { it + (key to System.currentTimeMillis()) }; scope.launch { delay(6000); typing.update { m -> if (System.currentTimeMillis() - (m[key] ?: 0) >= 5900) m - key else m } } }
+            "community" -> { refresh(); d["community"]?.jsonPrimitive?.contentOrNull?.let { if (it in crowd.value) people(it) } }
+            "voice" -> { val v = json.decodeFromJsonElement<Voice>(d); channel(v.chat) { it.copy(voice = v) }; stale() }
             "friend_request" -> { Pop.friend(context, who(), false); refresh() }
             "friend_accepted" -> { Pop.friend(context, who(), true); refresh() }
             "added" -> { Pop.added(context, json.decodeFromJsonElement(d.getValue("by")), d.getValue("name").jsonPrimitive.content, d.getValue("chat").jsonPrimitive.content); refresh() }
@@ -116,6 +126,15 @@ object Social {
             else -> refresh()
         }
     }
+
+    // ---- communities ----
+    private fun channel(id: String, change: (Channel) -> Channel) = world.update { w -> if (w.home(id) == null) w else w.copy(communities = w.communities.map { k -> if (k.channels.none { it.id == id }) k else k.copy(channels = k.channels.map { if (it.id == id) change(it) else it }) }) }
+    fun named(text: String, loud: Boolean): Boolean { val u = me?.username ?: return false; return Regex("(?<![\\w.])@" + Regex.escape(u) + "(?![\\w])", RegexOption.IGNORE_CASE).containsMatchIn(text) || loud && Regex("(?<![\\w.])@everyone\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) }
+    fun people(c: String) { scope.launch { runCatching { val l = json.decodeFromJsonElement<List<Person>>(Api.rpc("community_people") { put("community", c) }); crowd.update { it + (c to l) } } } }
+    fun mute(c: Channel) { channel(c.id) { it.copy(muted = !c.muted) }; quietly { Api.rpc("chat_options") { put("chat", c.id); put("muted", !c.muted); put("pinned", false) } } }
+    fun takeDown(n: Note) = change(n) { Api.rpc("take_down") { put("id", n.id) } }
+    /** Anything a person who runs a community can do. Says so if it didn't work. */
+    fun manage(name: String, args: JsonObjectBuilder.() -> Unit) = quietly { Api.rpc(name, args) }
 
     // ---- ringing ----
     private fun ring(c: CallCard) {
@@ -146,7 +165,7 @@ object Social {
     private fun put(n: Note) = notes.update { all -> val l = all[n.chat] ?: return@update all; all + (n.chat to (l.filter { it.id != n.id } + n).sortedBy { it.at }) }
 
     fun look(chat: String?) { looking = chat; if (chat != null) { Pop.clear(context, chat); read(chat); scope.launch { pull(chat) } } }
-    private fun read(chat: String) { world.update { w -> w.copy(chats = w.chats.map { if (it.id == chat) it.copy(unread = 0) else it }) }; scope.launch { runCatching { Api.rpc("mark_read") { put("chat", chat) } }; stale() } }
+    private fun read(chat: String) { world.update { w -> w.copy(chats = w.chats.map { if (it.id == chat) it.copy(unread = 0) else it }) }; channel(chat) { it.copy(unread = 0) }; scope.launch { runCatching { Api.rpc("mark_read") { put("chat", chat) } }; stale() } }
 
     suspend fun pull(chat: String, older: Boolean = false) {
         val have = notes.value[chat].orEmpty(); if (older && (have.isEmpty() || chat in whole.value)) return
@@ -168,7 +187,7 @@ object Social {
     private var typed = 0L
     fun type(chat: String) { val now = System.currentTimeMillis(); if (now - typed < 4000) return; typed = now; scope.launch { runCatching { Api.rpc("typing") { put("chat", chat) } } } }
 
-    fun send(chat: String, text: String, reply: Quote? = null) { val t = text.trim().take(2000); if (t.isNotEmpty()) push(Note(UUID.randomUUID().toString(), chat, me?.id, t, System.currentTimeMillis(), Sent.Going, reply = reply)) }
+    fun send(chat: String, text: String, reply: Quote? = null) { val t = text.trim().take(if (me?.plus == true) 4000 else 2000); if (t.isNotEmpty()) push(Note(UUID.randomUUID().toString(), chat, me?.id, t, System.currentTimeMillis(), Sent.Going, reply = reply)) }
     /** Files go out one after another. Videos take longer, so nothing else waits for them. */
     fun send(chat: String, files: List<Draft>, text: String = "", reply: Quote? = null) { val now = System.currentTimeMillis()
         files.forEachIndexed { i, f -> push(Note(UUID.randomUUID().toString(), chat, me?.id, if (i == 0) text.trim().take(2000) else "", now + i, Sent.Going, Media(f.kind, "", null, f.w, f.h, f.seconds), if (i == 0) reply else null, local = f.show, part = 0f, source = f.from.takeIf { it.scheme == "content" }), f) } }

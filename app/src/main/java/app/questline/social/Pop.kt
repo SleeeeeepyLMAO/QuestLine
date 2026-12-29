@@ -27,6 +27,8 @@ import horizon.platform.notifications.enums.ActionDisplayType
 import horizon.platform.notifications.enums.ActionIcon
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Pop-ups. Meta's own notification service is the one that shows over a game. Android's normal
@@ -61,7 +63,8 @@ object Pop {
     private fun intent(c: Context, link: String): PendingIntent = PendingIntent.getActivity(c, link.hashCode(), Intent(Intent.ACTION_VIEW, Uri.parse(link), c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     /** Meta said no because this copy didn't come from its store. That won't change within the hour, so a pop-up shouldn't wait for it. */
-    private var refused = 0L
+    private fun no(c: Context) = c.getSharedPreferences("pop", Context.MODE_PRIVATE)
+    private val asking = Mutex()
     // Goes on counting after a restart, so an old pop-up is never mistaken for a new one.
     private var number = (System.currentTimeMillis() / 1000 % 1_000_000_000).toInt()
     private fun drop(c: Context, tag: String, but: Int = -1) { val m = manager(c); runCatching { m.activeNotifications.filter { it.tag == tag && it.id != but }.forEach { m.cancel(tag, it.id) } } }
@@ -81,8 +84,10 @@ object Pop {
             if (buzz) Buzz.once(c)
             if (!away) return@launch
             Phone.log("Pop-up: ${state(c, channel)}")
-            val meta = System.currentTimeMillis() - refused > 3_600_000 && viaMeta(c, title, text, button, metaIcon, link, tag)
-            if (!meta) { if ("ntitlement" in Pop.meta.value) refused = System.currentTimeMillis(); if (Prefs.now.value.backup) withContext(Dispatchers.Main) { runCatching { android.widget.Toast.makeText(c, "$title\n${text.take(120)}", android.widget.Toast.LENGTH_LONG).show() } } }
+            // One at a time. A burst of messages must not ask Meta ten times before the first no arrives.
+            val meta = asking.withLock { val no = no(c); if (System.currentTimeMillis() - no.getLong("at", 0) < 3_600_000) { Pop.meta.value = "refused (this copy isn't in Meta's store yet)"; false }
+                else viaMeta(c, title, text, button, metaIcon, link, tag).also { if (!it && "ntitlement" in Pop.meta.value) { no.edit().putLong("at", System.currentTimeMillis()).apply(); Phone.log("Meta only shows its own pop-ups for apps uploaded to its store. The normal ones are used until then.") } } }
+            if (!meta) { if (Prefs.now.value.backup) withContext(Dispatchers.Main) { runCatching { android.widget.Toast.makeText(c, "$title\n${text.take(120)}", android.widget.Toast.LENGTH_LONG).show() } } }
         }
     }
     /** Why a pop-up might stay hidden. */

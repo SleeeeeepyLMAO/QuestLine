@@ -18,6 +18,7 @@ import app.questline.talk.Room
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.nio.ByteOrder
 
@@ -38,13 +39,15 @@ object Trial {
     private var job: Job? = null
     /** The emulator on a PC without a graphics card needs far longer than a headset. */
     private val SLOW = if (app.questline.BuildConfig.BUILD_TYPE == "emulator") 8 else 1
-    private const val STEPS = 16
+    private const val STEPS = 18
 
     private suspend fun until(ms: Long, ok: () -> Boolean): Boolean { val end = System.currentTimeMillis() + ms * SLOW; while (System.currentTimeMillis() < end) { if (ok()) return true; delay(50) }; return ok() }
+    private var disk: Context? = null
     private suspend fun step(text: String, vararg checks: Check, what: suspend () -> Unit) {
         ui.update { it.copy(step = text, at = it.at + 1) }; Phone.log("Test: $text")
-        val why = try { what(); "It didn't work in time" } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is Refused) Api.words(e) else e.message ?: e.javaClass.simpleName }
-        checks.forEach { if (Checks.done.value[it] == null && Checks.failed.value[it] == null) Checks.fail(it, why) }
+        if (!app.questline.net.Line.up.value) { ui.update { it.copy(step = "Waiting for the internet to come back") }; until(60_000) { app.questline.net.Line.up.value }; ui.update { it.copy(step = text) } }
+        val why = try { what(); "It didn't work in time" } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is Refused) Api.words(e) else e.message ?: e.javaClass.simpleName }.let { if (app.questline.net.Line.up.value) it else "The headset lost internet during this one" }
+        checks.forEach { if (Checks.done.value[it] == null && Checks.failed.value[it] == null) Checks.fail(it, why) }; disk?.let(::keep)
     }
     private fun live() = Room.ui.value.guests.any { it.live }
     private suspend fun ring(chat: String, name: String): Boolean { Room.start(chat, name); return until(25_000) { live() } }
@@ -59,7 +62,7 @@ object Trial {
     fun stop() { job?.cancel(); job = null; Room.stand = null; Bots.relay.value = false; if (ui.value.on) Room.hangUp(); ui.value = TrialUi() }
 
     fun start(c: Context) {
-        if (ui.value.on) return; val app = c.applicationContext; Checks.reset(); ui.value = TrialUi(on = true, of = STEPS)
+        if (ui.value.on) return; val app = c.applicationContext; disk = app; Checks.reset(); ui.value = TrialUi(on = true, of = STEPS)
         job = scope.launch { try { run(app) } finally { Room.stand = null; Bots.relay.value = false; ui.update { it.copy(on = false, step = "") } }; send(app) }
     }
 
@@ -109,6 +112,14 @@ object Trial {
         step("Calling again and again", Check.Again) { for (i in 1..3) { if (!ring(chat, b.me.name)) { over(); throw Exception("Call $i after the first didn't connect") }; if (i == 1 && !until(9000) { Watching.voice }) { over(); throw Exception("The bot was silent in the next call") }; delay(500); over() }; Checks.pass(Check.Again, "Five in a row") }
         step("Calling the long way", Check.Relay) { Relays.fresh(); if (Relays.now.isEmpty() && Server.now.value.relays.isEmpty()) throw Exception("No relay is set up yet. Only needed on strict Wi-Fi"); Bots.relay.value = true; val ok = ring(chat, b.me.name); if (ok) until(12_000) { Bots.ui.value.route.startsWith("through") }; val r = Bots.ui.value.route; Bots.relay.value = false; over(); if (ok) Checks.pass(Check.Relay, r.substringAfter(", ").ifEmpty { "Connected" }) else throw Exception("The relay didn't connect") }
         step("Group call with three bots", Check.Group) { Room.start(Bots.group(), "Bot group"); until(35_000) { Room.ui.value.guests.count { it.live } >= 3 }; val n = Room.ui.value.guests.count { it.live }; delay(1500); over(); if (n < 3) { Checks.done.update { it - Check.Group }; throw Exception("$n of 3 bots connected") } else Checks.pass(Check.Group, "4 people") }
+        step("A room with the bot", Check.Community, Check.VoiceRoom) {
+            val id = Api.rpc("make_community") { put("name", "Test ${System.currentTimeMillis() % 10_000}") }.jsonPrimitive.content
+            try { Social.refresh(); if (!until(8000) { Social.world.value.communities.any { it.id == id } }) throw Exception("It didn't show up"); val k = Social.world.value.communities.first { it.id == id }; val hall = k.channels.first { it.kind == "text" && !it.mods }; val room = k.channels.first { it.kind == "voice" }
+                b.rpc("join_community") { put("code", k.invite) }; b.rpc("send_note") { put("id", java.util.UUID.randomUUID().toString()); put("chat", hall.id); put("body", "Hello from the bot") }
+                if (until(10_000) { (Social.world.value.home(hall.id)?.channels?.first { it.id == hall.id }?.unread ?: 0) > 0 }) Checks.pass(Check.Community, "The bot joined and wrote in it") else throw Exception("The bot's message didn't arrive")
+                Room.enterVoice(room.id, room.name); if (!until(12_000) { Room.ui.value.call != null }) throw Exception(Room.ui.value.problem ?: "The voice channel didn't open"); if (until(8000) { Social.world.value.home(room.id)?.channels?.first { it.id == room.id }?.voice?.people?.isNotEmpty() == true }) Checks.pass(Check.VoiceRoom, "It stays open with one person") else throw Exception("Nobody showed up in it")
+            } finally { over(); runCatching { Api.rpc("delete_community") { put("community", id) } }; Social.refresh() } }
+        step("Game pictures from Meta's store", Check.Art) { val g = app.questline.net.StoreArt; if (until(50_000) { g.of("com.AnotherAxiom.GorillaTag", "Gorilla Tag") != null }) Checks.pass(Check.Art, "Gorilla Tag's picture arrived") else throw Exception("No picture. The log says why") }
         if (Social.me?.photo != null) Checks.pass(Check.Picture)
         game(c, b)
     }
@@ -137,7 +148,13 @@ object Trial {
     }
 
     /** Puts the report on the server, so nobody has to copy it out of a headset. */
-    suspend fun send(c: Context) { ui.update { it.copy(sent = "Sending the report") }
-        val r = runCatching { Api.rpc("send_report") { put("body", Checks.report(c).take(18_000)) } }; ui.update { it.copy(sent = if (r.isSuccess) "Report sent" else "The report didn't send: " + Api.words(r.exceptionOrNull() as? Exception ?: Exception())) } }
+    suspend fun send(c: Context) { ui.update { it.copy(sent = "Sending the report") }; keep(c)
+        val r = runCatching { Api.rpc("send_report") { put("body", (runCatching { Checks.report(c) }.getOrElse { "The report itself broke: $it" }).take(18_000)) } }; if (r.isSuccess) file(c).delete()
+        ui.update { it.copy(sent = if (r.isSuccess) "Report sent" else "The report didn't send, so it's saved and goes out by itself later: " + Api.words(r.exceptionOrNull() as? Exception ?: Exception())) } }
+    private fun file(c: Context) = java.io.File(c.filesDir, "report.txt")
+    /** Quest closes apps to make room for a game. What the tests found so far is on disk, so it isn't lost with the app. */
+    private fun keep(c: Context) { runCatching { file(c).writeText(Checks.report(c)) } }
+    fun leftover(c: Context) { scope.launch { delay(6000); val f = file(c); if (ui.value.on || !f.exists()) return@launch; val s = runCatching { f.readText() }.getOrDefault(""); if (s.isBlank()) { f.delete(); return@launch }
+        for (i in 1..5) { if (ui.value.on) return@launch; if (runCatching { Api.rpc("send_report") { put("body", ("Sent after a restart\n$s").take(18_000)) } }.isSuccess) { f.delete(); Phone.log("The last test report went out now"); return@launch }; delay(20_000L * i) } } }
     fun report(c: Context) { scope.launch { send(c) } }
 }

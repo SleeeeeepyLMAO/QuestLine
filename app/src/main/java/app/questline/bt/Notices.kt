@@ -206,7 +206,7 @@ object Notices {
             if (Phone.ui.value.connected != null) return   // already ringing through call controls
         }
         val at = if (n.date.length >= 15) Texts.stamp(n.date) else System.currentTimeMillis()
-        if (n.app == MESSAGES) Texts.hint(Hint(n.uid, n.title, n.subtitle, n.message, at, e.old))
+        if (n.app == MESSAGES) Texts.hint(Hint(n.uid, n.title, n.subtitle, n.message, at, e.old, System.currentTimeMillis()))
         val known = ui.value.names[n.app]
         val text = listOf(n.subtitle, n.message).filter { it.isNotBlank() }.joinToString("\n")
         val x = Notice(n.uid, n.app, known ?: n.app.substringAfterLast('.').replaceFirstChar { it.uppercase() }, n.title, text, at, e.canClear)

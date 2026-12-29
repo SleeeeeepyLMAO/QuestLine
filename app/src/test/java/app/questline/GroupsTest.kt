@@ -43,4 +43,28 @@ class GroupsTest {
         assertTrue(Groups.same(long.take(1024), long)); assertTrue(Groups.same("a\nb", "a b")); assertFalse(Groups.same("ok", "okay then"))
         assertTrue(Groups.same(long.take(200) + "\uFFFD", long))
     }
+
+    @Test fun hiddenPreviewsStillMatch() {
+        val g = Hint(1, "Jake", "Game night", "iMessage", 100_000, got = 100_500)
+        assertTrue(g.hidden); assertFalse(h("Jake", "", "message me back").hidden)
+        assertSame("same person, same moment", g, Groups.pick(listOf(g), listOf("Jake"), "where are you", 104_000))
+        assertNull("someone else", Groups.pick(listOf(g), listOf("Mom"), "where are you", 104_000))
+        assertNull("much later", Groups.pick(listOf(g), listOf("Jake"), "where are you", 200_000))
+        assertNull("two chats at once", Groups.pick(listOf(g, Hint(2, "Jake", "", "iMessage", 101_000)), listOf("Jake"), "where are you", 101_000))
+        val clear = h("Jake", "", "where are you", 100_000); assertSame("clear words win", clear, Groups.pick(listOf(g, clear), listOf("Jake"), "where are you", 100_000))
+    }
+
+    @Test fun clocksThatDisagree() {
+        val g = Hint(1, "Jake", "Game night", "yo", 5_000_000, got = 90_000_000)
+        assertNotNull("an hour apart, but they arrived together", Groups.pick(listOf(g), listOf("Jake"), "yo", 8_600_000, 90_010_000)); assertNull(Groups.pick(listOf(g), listOf("Jake"), "yo", 8_600_000))
+    }
+
+    @Test fun groupFirst() { val g = Hint(1, "Game night", "Jake", "yo", 1000); assertEquals("Game night", Groups.pick(listOf(g), listOf("Jake"), "yo", 1000)!!.place) }
+
+    @Test fun findsGroupsByHowPeopleAnswer() {
+        fun t(w: String, m: Int) = Groups.Loose(w, "$w$m", m * 60_000L)
+        val b = Groups.burst(listOf(t("mom", 0), t("jake", 1), t("mom", 2), t("sam", 500), t("mom", 900), t("jake", 902), t("mom", 903)))!!
+        assertEquals(setOf("mom", "jake"), b.people); assertEquals(6, b.ids.size)
+        assertNull("one after the other is not a talk", Groups.burst(listOf(t("mom", 0), t("jake", 1)))); assertNull("hours apart", Groups.burst(listOf(t("mom", 0), t("jake", 60), t("mom", 120))))
+    }
 }

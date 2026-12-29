@@ -35,6 +35,8 @@ data class RoomState(
     val guests: List<Guest> = emptyList(), val muted: Boolean = false, val sharing: Boolean = false, val gameSound: Boolean = true,
     /** Android gave the mic to the game. */
     val micTaken: Boolean = false, val problem: String? = null, val picture: String = "",
+    /** A community's voice channel: nobody is rung, and it stays open while you wait. */
+    val voice: Boolean = false,
 ) { val on get() = starting || call != null }
 
 /** How the picture is made. More detail means fewer pictures a second, because the headset can only do so much next to a game. */
@@ -100,14 +102,15 @@ object Room {
     private fun log(s: String) = Phone.log(s)
 
     /** Calls a chat, or joins the call that's already going there. */
+    fun enterVoice(chat: String, title: String) = enter(chat, title, true) { Api.rpc("start_call") { put("chat", chat) } }
     fun start(chat: String, title: String) = enter(chat, title) { Api.rpc("start_call") { put("chat", chat) } }
     fun join(c: CallCard) { Social.stopRinging(); enter(c.chat, c.title) { Api.rpc("join_call") { put("call", c.id) } } }
 
-    private fun enter(chat: String, title: String, ask: suspend () -> JsonElement) {
+    private fun enter(chat: String, title: String, voice: Boolean = false, ask: suspend () -> JsonElement) {
         if (ui.value.on) { if (ui.value.chat == chat) return; hangUp() }
         if (Link.ui.value.local) FaceTime.close() else if (Link.ui.value.stage != Stage.Off) Link.hangUp()
         val id = Social.me?.id ?: return; val mine = ++turn; me = id
-        ui.value = RoomState(chat, title = title, starting = true, gameSound = ui.value.gameSound)
+        ui.value = RoomState(chat, title = title, starting = true, gameSound = ui.value.gameSound, voice = voice)
         val carry = scope.async { withTimeoutOrNull(2500) { Relays.fresh() } }
         scope.launch {
             val card = try { json.decodeFromJsonElement<CallCard>(ask()) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (mine == turn) { ui.value = RoomState(problem = Api.words(e), gameSound = ui.value.gameSound); Social.problem.value = Api.words(e) }; Social.refresh(); return@launch }
@@ -117,8 +120,8 @@ object Room {
             val before = closed; val last = work.looper.thread; closed = CountDownLatch(1); work = fresh()
             work.post { if (!before.await(2, TimeUnit.SECONDS)) { log("The last call never finished: " + where(last)); forget() }; if (!cleaner.gone(3500)) log("The last call is still being put away") }
             work.post { runCatching { prepare(); log("Sound: " + soundNow(context)) }.onFailure { log("Call: ${it.message}"); scope.launch { quit("The call couldn't start.") } } }
-            ui.update { it.copy(call = card, starting = false, guests = card.people.filter { p -> p.who.id != id && p.state == "in" }.map { p -> Guest(p.who) }, title = card.title.takeIf { card.isGroup } ?: title) }
-            if (card.here.size <= 1 && Prefs.now.value.ring) Ringer.start(2)
+            ui.update { it.copy(call = card, starting = false, guests = card.people.filter { p -> p.who.id != id && p.state == "in" }.map { p -> Guest(p.who) }, title = card.title.takeIf { card.isGroup && card.community == null } ?: title, voice = card.community != null) }
+            if (card.here.size <= 1 && card.community == null && Prefs.now.value.ring) Ringer.start(2)
             topic = "call:${card.id}"; var first = true
             Line.join(topic, ready = { work.post { if (mine == turn) { if (first) { first = false; card.here.filter { it.id != id }.forEach(::call) } else tell() } } }) { _, d -> work.post { if (mine == turn) runCatching { hear(d) }.onFailure { log("Call: ${it.message}") } } }
             silent = 0; beat?.cancel(); beat = launch { while (isActive) { delay(15_000); runCatching { Api.rpc("beat_call") { put("call", card.id) } }.onSuccess { if (it is JsonNull) over(card.id) else people(json.decodeFromJsonElement(it)) } } }

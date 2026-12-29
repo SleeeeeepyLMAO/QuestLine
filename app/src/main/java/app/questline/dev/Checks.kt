@@ -31,6 +31,9 @@ enum class Check(val title: String, val how: String) {
     See("You see its screen", "In a call, press Bot shares"),
     Share("It sees your screen", "In a call, press Share game"),
     Group("Group call", "Press Group call with three bots"),
+    Community("Rooms", "Part of Run every test"),
+    VoiceRoom("Voice channels", "Part of Run every test"),
+    Art("Game pictures from Meta's store", "Part of Run every test"),
     Mini("Call card over a game", "Shown at the end of all tests"),
     MyGame("Your game shows", "Open any game"),
     TheirGame("A friend's game shows", "Bot starts a game"),
@@ -53,7 +56,7 @@ object Checks {
         appendLine("Pop-ups: ${app.questline.social.Pop.state(c)}. Relays: ${app.questline.net.Relays.now.size}")
         // How well group texts are recognised. Counts only, never names or words.
         app.questline.bt.Texts.ui.value.let { t -> val got = t.chats.flatMap { it.messages }.filter { it.state == app.questline.bt.Delivery.Received }
-            appendLine("iPhone: texts ${t.ready}, notifications ${app.questline.bt.Notices.ui.value.step}, chats ${t.chats.size}, groups ${t.chats.count { it.group }}, texts in ${got.size}, without a notification ${got.count { it.loose }}, opened on the iPhone ${got.count { it.seen }}") }
+            appendLine("iPhone: texts ${t.ready}, notifications ${app.questline.bt.Notices.ui.value.step}, chats ${t.chats.size}, groups ${t.chats.count { it.group }}, texts in ${got.size}, without a notification ${got.count { it.loose }}, opened on the iPhone ${got.count { it.seen }}. ${app.questline.bt.Texts.score()}. Previews hidden: ${t.hidden}") }
         // No phone numbers or device addresses in here.
         append(Phone.ui.value.log.takeLast(120).joinToString("\n").replace(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"), "#").replace(Regex("\\+?\\d[\\d ()-]{8,}\\d"), "#"))
     }

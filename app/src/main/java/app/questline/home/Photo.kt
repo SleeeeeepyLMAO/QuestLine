@@ -57,7 +57,7 @@ private const val HEADSET = "horizonos.permission.HEADSET_CAMERA"
 
 /** Choose, frame and save a profile picture. */
 @Composable
-fun PhotoSheet(has: String?, onClose: () -> Unit) {
+fun PhotoSheet(has: String?, onClose: () -> Unit, onSave: suspend (String?) -> Unit = { path -> Api.rpc("set_photo") { put("path", path) } }) {
     val c = LocalContext.current; val scope = rememberCoroutineScope(); var pic by remember { mutableStateOf<Bitmap?>(null) }; var shoot by remember { mutableStateOf<Boolean?>(null) }; var wrong by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var after by remember { mutableStateOf(false) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> if (u != null) scope.launch { pic = withContext(Dispatchers.IO) { read(c, u) }; if (pic == null) wrong = "That file isn't a picture QuestLine can open." } }
     fun may() = c.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED || c.checkSelfPermission(HEADSET) == PackageManager.PERMISSION_GRANTED
@@ -65,7 +65,7 @@ fun PhotoSheet(has: String?, onClose: () -> Unit) {
     fun camera(avatar: Boolean) { wrong = null; if (may()) shoot = avatar else { after = avatar; ask.launch(arrayOf(Manifest.permission.CAMERA, HEADSET)) } }
     fun save(b: Bitmap) { busy = true; scope.launch {
         wrong = Social.attempt { val bytes = withContext(Dispatchers.Default) { ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray() }
-            val path = Api.upload(bytes); Pics.keep(path, b); Api.rpc("set_photo") { put("path", path) }; has?.let { Api.removeFile(it) } }; busy = false; if (wrong == null) onClose() } }
+            val path = Api.upload(bytes); Pics.keep(path, b); onSave(path); has?.let { Api.removeFile(it) } }; busy = false; if (wrong == null) onClose() } }
     Sheet(if (pic != null) "Move and zoom" else if (shoot != null) "Take a photo" else "Profile picture", onClose, 560.dp) {
         val p = pic; val s = shoot
         if (p != null) Crop(p, busy, { pic = null }) { save(it) }
@@ -75,7 +75,7 @@ fun PhotoSheet(has: String?, onClose: () -> Unit) {
                 Choice(Icons.Rounded.Folder, "Choose from your files", "Screenshots, downloads and anything else on this Quest") { wrong = null; runCatching { files.launch("image/*") }.onFailure { wrong = "This headset has no file picker." } }
                 Choice(Icons.Rounded.PhotoCamera, "Take a photo", "Uses the headset's front cameras. Look in a mirror for a selfie.") { camera(false) }
                 Choice(Icons.Rounded.Face, "Use your Meta avatar", "A photo of your avatar, the way video calls see you") { camera(true) }
-                if (has != null) Choice(Icons.Rounded.Delete, "Remove picture", "Go back to your letter") { busy = true; scope.launch { wrong = Social.attempt { Api.rpc("set_photo") { put("path", null as String?) }; Api.removeFile(has) }; busy = false; if (wrong == null) onClose() } }
+                if (has != null) Choice(Icons.Rounded.Delete, "Remove picture", "Go back to your letter") { busy = true; scope.launch { wrong = Social.attempt { onSave(null); Api.removeFile(has) }; busy = false; if (wrong == null) onClose() } }
             }
         }
         wrong?.let { Text(it, style = ty.bodyLarge, color = C.End, modifier = Modifier.padding(top = 14.dp)) }

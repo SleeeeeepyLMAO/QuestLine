@@ -22,6 +22,8 @@ import kotlinx.serialization.json.Json
     val quality: Int = 1, val tint: Int = 0,
     /** Which [app.questline.ui.Look]. -1 changes by itself with the time of year. */
     val look: Int = -1, val moving: Boolean = true, val deco: Boolean = true,
+    /** Your own theme: two colors, and what drifts through it. */
+    val mixA: Int = 7, val mixB: Int = 10, val mixBits: Int = 5,
     /** Friends can see which game you have open. */
     val showGame: Boolean = true,
     /** The small window comes back by itself whenever a game opens. */
