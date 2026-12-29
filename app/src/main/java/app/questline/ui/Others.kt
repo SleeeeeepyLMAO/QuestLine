@@ -83,6 +83,7 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings, popups: Boolean, doors
                 Group("Pop-ups") {
             Toggle("Other iPhone apps", "Mute a single app from the Notifications list. Calls, texts and quiet mode are in the main Settings.", s.appPopups, !s.quiet) { Prefs.set { copy(appPopups = it) } }
         }
+        Group("Texts") { Toggle("Group texts (BETA)", "Off keeps it to texts between you and one person. Group texts don't show up or pop up, and stay on your iPhone.", s.groups) { Prefs.set { copy(groups = it) } } }
         Group("FaceTime from VR") { FaceSetup(t, s); Spacer(Modifier.height(8.dp)); Toggle("Accept calls in the headset", "Accept moves a call to FaceTime, where your Quest's mic and speakers work.", s.inVr) { Prefs.set { copy(inVr = it) } }; Toggle("Sharper screen sharing", "More detail, less smooth. Off is best for fast games.", s.sharp) { Prefs.set { copy(sharp = it) } } }
         Group("Quick replies") {
             Text("One press sends these from any conversation.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(12.dp))

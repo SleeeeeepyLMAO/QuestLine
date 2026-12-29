@@ -207,6 +207,8 @@ object Notices {
         }
         val at = if (n.date.length >= 15) Texts.stamp(n.date) else System.currentTimeMillis()
         if (n.app == MESSAGES) Texts.hint(Hint(n.uid, n.title, n.subtitle, n.message, at, e.old, System.currentTimeMillis()))
+        // Group texts are switched off, so they don't show up as a notification either.
+        if (n.app == MESSAGES && n.subtitle.isNotBlank() && !Prefs.now.value.groups) return
         val known = ui.value.names[n.app]
         val text = listOf(n.subtitle, n.message).filter { it.isNotBlank() }.joinToString("\n")
         val x = Notice(n.uid, n.app, known ?: n.app.substringAfterLast('.').replaceFirstChar { it.uppercase() }, n.title, text, at, e.canClear)

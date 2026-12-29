@@ -48,18 +48,18 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
     val open = t.chats.firstOrNull { it.key == t.open }
     Column(Modifier.weight(0.38f).widthIn(max = 420.dp).fillMaxHeight()) {
         var gathering by remember { mutableStateOf(false) }; if (gathering) androidx.compose.ui.window.Dialog({ gathering = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { Gather(t) { gathering = false } }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Soft("New text", Modifier.weight(1f), Icons.Rounded.Edit) { Texts.open(null); writing = true }; Soft("Group", Modifier.weight(1f), Icons.Rounded.GroupAdd) { gathering = true } }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Soft("New text", Modifier.weight(1f), Icons.Rounded.Edit) { Texts.open(null); writing = true }; if (s.groups) Soft("Group", Modifier.weight(1f), Icons.Rounded.GroupAdd) { gathering = true } }
         Spacer(Modifier.height(12.dp))
         t.problem?.let { Problem(it) }
         val feed by Notices.ui.collectAsState()
         if (t.ready && !feed.ready) Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Surface).padding(16.dp)) {
-            Text("Group chats need iPhone notifications", style = ty.titleMedium); Spacer(Modifier.height(6.dp))
-            Text("They aren't connected yet, so group texts show up under each person.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(10.dp))
+            Text(if (s.groups) "Group chats need iPhone notifications" else "Connect iPhone notifications", style = ty.titleMedium); Spacer(Modifier.height(6.dp))
+            Text(if (s.groups) "They aren't connected yet, so group texts show up under each person." else "Without them, QuestLine can't tell group texts apart, so they show up under each person.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(10.dp))
             Soft("Connect them", icon = Icons.Rounded.Notifications, color = C.Raised) { onNotices() }
         }
         if (t.hidden) Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Surface).padding(16.dp)) {
             Text("Your iPhone hides its previews", style = ty.titleMedium); Spacer(Modifier.height(6.dp))
-            Text("That's why groups split up. On the iPhone: Settings, Notifications, Show Previews, Always.", style = ty.bodyMedium, color = C.Muted)
+            Text((if (s.groups) "That's why groups split up." else "So group texts still show up under each person.") + " On the iPhone: Settings, Notifications, Show Previews, Always.", style = ty.bodyMedium, color = C.Muted)
         }
         val guess = remember(t.chats) { Texts.guess(t.chats) }
         guess?.let { g -> Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Raised).padding(16.dp)) {
@@ -77,6 +77,7 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
                     if (c.unread > 0) { Spacer(Modifier.width(10.dp)); Count(c.unread) }
                 }
             }
+            if (!s.groups && t.left > 0) item("left") { Text(if (t.left == 1) "1 group text left out. You can turn group texts on in Settings." else "${t.left} group texts left out. You can turn group texts on in Settings.", style = ty.bodySmall, color = C.Muted, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) }
             if (t.chats.isNotEmpty()) item("note") { Text("Your iPhone only hands over recent texts. QuestLine keeps every one it gets, so this list grows from here.", style = ty.bodySmall, color = C.Muted, modifier = Modifier.padding(12.dp)) }
         }
     }

@@ -40,6 +40,8 @@ import kotlinx.serialization.json.Json
     val dev: Boolean = false,
     /** Tells you when a friend starts a game. */
     val gamePopups: Boolean = false,
+    /** Group texts from the iPhone. Off leaves them out completely, because Apple barely says what belongs to which group. */
+    val groups: Boolean = false,
     /** Accepting a call moves it to FaceTime in the headset, where the mic and speakers work. */
     val inVr: Boolean = true,
     /** Sharper picture while sharing, at the cost of smoothness. */

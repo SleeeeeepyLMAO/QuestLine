@@ -56,7 +56,7 @@ object Checks {
         appendLine("Pop-ups: ${app.questline.social.Pop.state(c)}. Relays: ${app.questline.net.Relays.now.size}")
         // How well group texts are recognised. Counts only, never names or words.
         app.questline.bt.Texts.ui.value.let { t -> val got = t.chats.flatMap { it.messages }.filter { it.state == app.questline.bt.Delivery.Received }
-            appendLine("iPhone: texts ${t.ready}, notifications ${app.questline.bt.Notices.ui.value.step}, chats ${t.chats.size}, groups ${t.chats.count { it.group }}, texts in ${got.size}, without a notification ${got.count { it.loose }}, opened on the iPhone ${got.count { it.seen }}. ${app.questline.bt.Texts.score()}. Previews hidden: ${t.hidden}") }
+            appendLine("iPhone: texts ${t.ready}, notifications ${app.questline.bt.Notices.ui.value.step}, chats ${t.chats.size}, groups ${t.chats.count { it.group }}, texts in ${got.size}, without a notification ${got.count { it.loose }}, opened on the iPhone ${got.count { it.seen }}. ${app.questline.bt.Texts.score()}. Previews hidden: ${t.hidden}. Group texts ${if (app.questline.bt.Prefs.now.value.groups) "on" else "off, ${t.left} left out"}") }
         // No phone numbers or device addresses in here.
         append(Phone.ui.value.log.takeLast(120).joinToString("\n").replace(Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"), "#").replace(Regex("\\+?\\d[\\d ()-]{8,}\\d"), "#"))
     }

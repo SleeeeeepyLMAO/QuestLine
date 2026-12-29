@@ -59,7 +59,12 @@ data class Inbox(
     val open: String? = null,
     /** The iPhone hides what notifications say while it's locked. */
     val hidden: Boolean = false,
-)
+    /** Group texts that were left out since QuestLine opened. */
+    val left: Int = 0,
+) {
+    /** Without group chats. They stay saved, for when you turn them on again. */
+    fun alone() = copy(chats = chats.filter { !it.group }, open = open?.takeIf { o -> chats.none { it.key == o && it.group } })
+}
 /** People whose texts look like one group chat. */
 data class Guess(val people: List<Chat>, val ids: Set<String>)
 
@@ -89,6 +94,15 @@ object Texts {
             .map { c2 -> c2.copy(messages = c2.messages.map { if (it.state == Delivery.Sending) it.copy(state = Delivery.Failed) else it }) }
         val book = runCatching { json.decodeFromString<List<Book>>(file("contacts").readText()) }.getOrDefault(emptyList())
         ui.update { it.copy(chats = chats, book = book) }
+    }
+
+    private val groups get() = Prefs.now.value.groups
+    /** Texts that were left out because they're from a group. The iPhone keeps listing them, so they're remembered. */
+    private val left by lazy { LinkedHashSet(context.getSharedPreferences("phone", Context.MODE_PRIVATE).getString("left", "").orEmpty().split('\n').filter { it.isNotEmpty() }) }
+    @Synchronized private fun leave(id: String) {
+        if (!left.add(id)) return
+        while (left.size > 1500) left.remove(left.first())
+        context.getSharedPreferences("phone", Context.MODE_PRIVATE).edit().putString("left", left.joinToString("\n")).apply(); ui.update { it.copy(left = it.left + 1) }
     }
 
     private fun file(n: String) = File(context.filesDir, "$n.json")
@@ -184,7 +198,7 @@ object Texts {
     private fun take(got: List<Received>, first: Boolean, body: (String) -> String?) {
         // Slow Bluetooth reads happen here, before anything the screen might wait for.
         val have = ui.value.chats.flatMap { c -> c.messages.map { it.id } }.toHashSet()
-        got.forEach { m -> val id = m.handle + "|" + m.time; if (id !in have && id !in bodies) bodies[id] = if (m.complete) m.text else body(m.handle)?.ifBlank { null } ?: m.text }
+        got.forEach { m -> val id = m.handle + "|" + m.time; if (id !in have && id !in bodies && (groups || id !in left)) bodies[id] = if (m.complete) m.text else body(m.handle)?.ifBlank { null } ?: m.text }
         file(got, first)
     }
 
@@ -195,18 +209,20 @@ object Texts {
         got.reversed().forEach { m ->
             val id = m.handle + "|" + m.time
             if (id in known) { if (m.read) opened += id; return@forEach }
+            if (!groups && id in left) return@forEach
             val raw = bodies[id] ?: m.text
             val at = time(m.time); val who = nameFor(m.address) ?: m.name
             val hint = synchronized(hints) { Groups.pick(hints, listOf(who, m.name, m.address), raw, at, if (first) 0 else now) }
             // Give the notification a few seconds, so a group text doesn't land in the wrong chat first.
             if (hint == null && Notices.ui.value.ready && now - at < 90_000 && now - waiting.getOrPut(id) { now } < 6_000) return@forEach
             waiting.remove(id); bodies.remove(id)
+            if (!groups && hint != null && hint.place.isNotBlank()) { leave(id); return@forEach }
             val text = raw.ifBlank { hint?.takeIf { !it.hidden }?.text.orEmpty() }.ifBlank { "Photo or attachment (open it on your iPhone)" }
             val msg = Msg(id, text, at, Delivery.Received, m.handle, who.ifBlank { m.address }, m.address, m.read, hint == null)
             changed = true
             if (adopt(msg)) return@forEach
             val new = !m.read && !(first && empty)
-            val home = if (hint == null) ui.value.chats.filter { c -> c.catches && c.members.any { it.address.isNotEmpty() && numberKey(it.address) == numberKey(m.address) } }.singleOrNull() else null
+            val home = if (hint == null && groups) ui.value.chats.filter { c -> c.catches && c.members.any { it.address.isNotEmpty() && numberKey(it.address) == numberKey(m.address) } }.singleOrNull() else null
             val k = if (hint != null && hint.place.isNotBlank()) group(hint, msg, new) else if (home != null) into(home.key, msg, new) else { add(m.address, m.name, msg, new); numberKey(m.address) }
             if (new) tell(k, msg)
         }
@@ -232,6 +248,7 @@ object Texts {
 
     /** A group the iPhone never told us about, found by how people answer each other. */
     fun guess(chats: List<Chat>): Guess? {
+        if (!groups) return null
         val no = context.getSharedPreferences("phone", Context.MODE_PRIVATE).getStringSet("not_groups", emptySet()).orEmpty()
         val made = chats.filter { it.group }.map { g -> g.members.map { numberKey(it.address) }.toSet() }
         val b = Groups.burst(chats.filter { !it.group }.flatMap { c -> c.messages.filter { it.loose && it.state == Delivery.Received }.takeLast(120).map { Groups.Loose(c.key, it.id, it.time) } }) ?: return null
@@ -290,13 +307,14 @@ object Texts {
         val m = c.messages.last { belongs(c, it, h) }
         ui.update { u -> u.copy(chats = u.chats.mapNotNull { x -> if (x.key != c.key) x else x.copy(messages = x.messages.filter { it.id != m.id }, unread = (x.unread - 1).coerceAtLeast(0)).takeIf { it.messages.isNotEmpty() } }) }
         Alerts.clear(context, c.key)
+        if (!groups) { leave(m.id); save(); return }
         group(h, m.copy(from = c.title, fromAddress = c.address, loose = false), c.unread > 0); save()
     }
     private fun belongs(c: Chat, m: Msg, h: Hint) = m.state == Delivery.Received && (if (h.hidden) kotlin.math.abs(m.time - h.time) < 20_000 && m.loose && named(c, h) else kotlin.math.abs(m.time - h.time) < 120_000 && Groups.same(h.text, m.text))
     private fun named(c: Chat, h: Hint) = h.from.equals(c.title, true) || numberKey(h.from) == c.key
 
     @Synchronized private fun fill(h: Hint) {
-        if (h.hidden || !::context.isInitialized) return
+        if (h.hidden || !::context.isInitialized || h.place.isNotBlank() && !groups) return
         if (ui.value.chats.any { c -> c.messages.any { kotlin.math.abs(it.time - h.time) < 180_000 && Groups.same(h.text, it.text) } }) return
         val address = resolve(h.from)
         val m = Msg("a|${h.time}|${h.from}|${h.text.hashCode()}", h.text, h.time, Delivery.Received, "", h.from, address)

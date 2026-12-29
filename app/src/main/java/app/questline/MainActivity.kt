@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(p.call.phase) { if (p.call.phase == app.questline.proto.Phase.Incoming) { place = Place.Phone; if (Api.session.value == null) phoneOnly = true } }
                 val doors = remember { Doors(window = ::allowWindow, share = ::share, popups = ::allowPopups) }
                 Shell(place, { place = it }, chat, { chat = it }, s, popups, ::allowPopups, ::allowWindow, ::share, { app.questline.social.Keep.open(this) }, p.connected != null, phoneOnly, { phoneOnly = it }) {
-                    val t by Texts.ui.collectAsStateWithLifecycle(); val f by Notices.ui.collectAsStateWithLifecycle(); val r by Recents.list.collectAsStateWithLifecycle(); val at by Recents.since.collectAsStateWithLifecycle()
+                    val every by Texts.ui.collectAsStateWithLifecycle(); val t = if (s.groups) every else remember(every) { every.alone() }; val f by Notices.ui.collectAsStateWithLifecycle(); val r by Recents.list.collectAsStateWithLifecycle(); val at by Recents.since.collectAsStateWithLifecycle()
                     if (demo != null) LaunchedEffect(Unit) { Texts.ui.value = Demo.texts(demo, Texts.ui.value) }
                     if (demo != null) PhoneHome(demo != "ask", {}, {}, Demo.phone(demo, p), t, Demo.feed(demo), Demo.past(), remember { System.currentTimeMillis() - 83_000 }, s, if (demo.startsWith("link")) Demo.link(demo) else l, true, doors, tab) { tab = it }
                     else PhoneHome(near, { ask.launch(bluetooth) }, ::appSettings, p, t, f, r, at, s, l, popups, doors, tab) { tab = it }
