@@ -30,7 +30,7 @@ import kotlin.math.sqrt
 
 /** FaceTime's idea with cameras that are always off: a dark room, everyone's circle, and the game when someone shares it. */
 @Composable
-fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBack: () -> Unit) = Column(Modifier.fillMaxSize().background(C.Stage).glow(C.Line).padding(20.dp)) {
+fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBack: () -> Unit) = Column(Modifier.fillMaxSize().padding(20.dp)) {
     val loud by Room.loud.collectAsState(); val videos by Room.videos.collectAsState(); val s by Prefs.now.collectAsState(); val me = w.me?.person ?: return@Column
     val shown = r.guests.filter { it.sharing }; var pick by remember { mutableStateOf<String?>(null) }; val star = shown.firstOrNull { it.who.id == pick } ?: shown.firstOrNull()
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -50,7 +50,7 @@ fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBa
             val g = r.guests.firstOrNull(); val waiting = r.call?.people?.firstOrNull { it.who.id != me.id }?.who ?: w.chats.firstOrNull { it.id == r.chat }?.takeIf { !it.group }?.other(me.id)
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 val who = g?.who ?: waiting
-                if (who != null) { if (g == null) Pulse(hue(who.color), 176.dp) { Disc(who, 176.dp) } else { Disc(who, 206.dp, loud = { loud[who.id] ?: 0f }, dim = !g.live, smooth = true); Spacer(Modifier.height(46.dp)) }; Text(who.name, style = ty.headlineLarge) }
+                if (who != null) { if (g == null) Pulse(hue(who.color), 176.dp) { Disc(who, 176.dp, Modifier.hat(true)) } else { Disc(who, 206.dp, Modifier.hat(true), loud = { loud[who.id] ?: 0f }, dim = !g.live, smooth = true); Spacer(Modifier.height(46.dp)) }; Text(who.name, style = ty.headlineLarge) }
                 else { Text("Waiting for someone to join", style = ty.headlineMedium) }
                 if (g?.muted == true) Text("Muted", style = ty.bodyLarge, color = C.Muted) else if (g != null && !g.live && r.since != null) Text("Reconnecting", style = ty.bodyLarge, color = C.Line)
             }
@@ -72,7 +72,7 @@ fun InCall(r: RoomState, w: World, onShare: () -> Unit, onMini: () -> Unit, onBa
 }
 
 @Composable
-private fun Seat(p: Person, size: Dp, modifier: Modifier, loud: () -> Float, muted: Boolean, live: Boolean, sharing: Boolean, you: Boolean = false) = Box(modifier.arrive(p.id).clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.lerp(C.Stage, hue(p.color), 0.09f)), contentAlignment = Alignment.Center) {
+private fun Seat(p: Person, size: Dp, modifier: Modifier, loud: () -> Float, muted: Boolean, live: Boolean, sharing: Boolean, you: Boolean = false) = Box(modifier.arrive(p.id).clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.lerp(C.Stage, hue(p.color), 0.16f).copy(alpha = 0.78f)).edge(24.dp, hue(p.color)), contentAlignment = Alignment.Center) {
     Disc(p, size, Modifier.offset(y = (-10).dp), loud, dim = !live, smooth = true)
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp, start = 10.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { if (muted) { Icon(Icons.Rounded.MicOff, "Muted", Modifier.size(16.dp), tint = C.End); Spacer(Modifier.width(5.dp)) }; if (sharing) { Icon(Icons.AutoMirrored.Rounded.ScreenShare, "Sharing", Modifier.size(16.dp), tint = C.Line); Spacer(Modifier.width(5.dp)) }; Text(if (you) "You" else p.name, style = ty.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
@@ -99,8 +99,9 @@ internal fun Shared(t: VideoTrack, egl: org.webrtc.EglBase? = Room.egl, own: Boo
 /** Someone is calling. Covers everything, because it only lasts a few seconds. */
 @Composable
 fun Incoming(c: CallCard, busy: Boolean, live: Boolean = true) = Box(Modifier.fillMaxSize().background(C.Stage).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
+    Scene(dim = 0.18f)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        c.caller?.let { Pulse(hue(it.color), 168.dp) { Disc(it, 168.dp) }; Text(if (c.isGroup) c.group.orEmpty() else it.name, style = ty.headlineLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(40f, androidx.compose.ui.unit.TextUnitType.Sp))) ; Spacer(Modifier.height(6.dp)); Text(if (c.isGroup) "${it.name} started a group call" else "is calling you", style = ty.bodyLarge, color = C.Muted) }
+        c.caller?.let { Pulse(hue(it.color), 168.dp) { Disc(it, 168.dp, Modifier.hat(true)) }; Text(if (c.isGroup) c.group.orEmpty() else it.name, style = ty.headlineLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(40f, androidx.compose.ui.unit.TextUnitType.Sp))) ; Spacer(Modifier.height(6.dp)); Text(if (c.isGroup) "${it.name} started a group call" else "is calling you", style = ty.bodyLarge, color = C.Muted) }
         if (busy) Text("Accepting ends the call you're in.", style = ty.bodyMedium, color = C.Line, modifier = Modifier.padding(top = 8.dp)); Spacer(Modifier.height(36.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(56.dp)) { Round("Decline", Icons.Rounded.CallEnd, C.End, C.Bg, 92.dp) { if (live) Social.decline() }; Round("Accept", Icons.Rounded.Call, C.Answer, C.Bg, 92.dp) { if (live) Room.join(c) } }
     }

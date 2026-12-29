@@ -23,7 +23,7 @@ import app.questline.ui.QuestLineTheme
 class MiniActivity : ComponentActivity() {
     private val capture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.takeIf { r.resultCode == RESULT_OK }?.let(Room::share) }
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); Prefs.load(this); Server.load(this); Room.load(this); Social.load(this); C.Line = hue(Prefs.now.value.tint)
+        super.onCreate(b); Prefs.load(this); Server.load(this); Room.load(this); Social.load(this); C.Mine = hue(Prefs.now.value.tint)
         setContent { QuestLineTheme { Mini({ capture.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }, null) { chat ->
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { chat?.let { action = Intent.ACTION_VIEW; data = Uri.parse("questline://chat/$it") } }) } } }
     }

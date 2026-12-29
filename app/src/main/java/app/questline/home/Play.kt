@@ -27,7 +27,7 @@ fun Play(w: World) = Column(Modifier.fillMaxSize()) {
     val c = LocalContext.current; val all by Games.mine.collectAsState(); val open by Games.now.collectAsState(); val now = rememberNow(); val s by Prefs.now.collectAsState()
     val who = w.friends.filter { it.online(now) && it.game != null }.groupBy { it.game!!.pkg }; var allowed by remember { mutableStateOf(Games.allowed(c)) }; LaunchedEffect(now) { allowed = Games.allowed(c) }
     LaunchedEffect(Unit) { Games.load(c) }
-    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Games", style = ty.headlineLarge); Text(when { !s.showGame -> "Friends can't see what you play"; open != null -> "Friends see you in ${open!!.name}"; else -> "Friends see the game you open" }, style = ty.bodyLarge, color = if (open != null && s.showGame) C.Answer else C.Muted) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Title("Games"); Text(when { !s.showGame -> "Friends can't see what you play"; open != null -> "Friends see you in ${open!!.name}"; else -> "Friends see the game you open" }, style = ty.bodyLarge, color = if (open != null && s.showGame) C.Answer else C.Muted) }
         if (open != null && !allowed) Soft("Stop showing") { Games.now.value = null; Games.changed() } }
     Spacer(Modifier.height(18.dp))
     if (!BuildConfig.STORE && !allowed && s.showGame) Access { allowed = Games.allowed(c) }
@@ -45,7 +45,7 @@ fun Play(w: World) = Column(Modifier.fillMaxSize()) {
 /** Android keeps "which app is open" behind its own page, and only you can switch it on. */
 @Composable
 private fun Access(onBack: () -> Unit) { val c = LocalContext.current; var tried by remember { mutableStateOf(false) }
-    Column(Modifier.padding(bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Raised).padding(20.dp)) {
+    Column(Modifier.padding(bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).glass(24.dp, C.Raised).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.SportsEsports, null, Modifier.size(30.dp), tint = C.Line); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { Text("Show every game by itself", style = ty.titleMedium); Text("Turn on Usage access for QuestLine. Until then, only games you start from this page show.", style = ty.bodyMedium, color = C.Muted) }; Spacer(Modifier.width(14.dp)); Big(if (tried) "Open again" else "Turn on") { tried = true; Games.askAccess(c); onBack() } }
         if (tried) { Spacer(Modifier.height(12.dp)); Text("No such page on your headset? Run this from a computer or Loadout:", style = ty.bodyMedium, color = C.Muted); androidx.compose.foundation.text.selection.SelectionContainer { Text(Games.COMMAND, style = ty.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), color = C.Line, modifier = Modifier.padding(top = 4.dp)) } }
     }

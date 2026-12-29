@@ -41,7 +41,7 @@ fun NoticesScreen(f: Feed, s: Settings) = Column(Modifier.fillMaxSize()) {
         else LinkHelp(f)
     } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(f.items, { it.uid }) { n ->
         val muted = n.app in s.muted
-        Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(20.dp)).background(C.Surface).padding(18.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(20.dp)).glass(20.dp, C.Surface).padding(18.dp), verticalAlignment = Alignment.Top) {
             Face(n.appName); Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text("${n.appName}, ${short(n.time)}", style = ty.bodyMedium, color = C.Muted)
@@ -72,7 +72,7 @@ private fun LinkHelp(f: Feed) = Column(Modifier.widthIn(max = 620.dp).padding(24
 }
 
 @Composable
-private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Surface).padding(horizontal = 24.dp, vertical = 18.dp)) { Text(title, style = ty.headlineMedium); Spacer(Modifier.height(8.dp)); content() }
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glass(24.dp, C.Surface).padding(horizontal = 24.dp, vertical = 18.dp)) { Text(title, style = ty.headlineMedium); Spacer(Modifier.height(8.dp)); content() }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,7 +86,7 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings, popups: Boolean, doors
         Group("FaceTime from VR") { FaceSetup(t, s); Spacer(Modifier.height(8.dp)); Toggle("Accept calls in the headset", "Accept moves a call to FaceTime, where your Quest's mic and speakers work.", s.inVr) { Prefs.set { copy(inVr = it) } }; Toggle("Sharper screen sharing", "More detail, less smooth. Off is best for fast games.", s.sharp) { Prefs.set { copy(sharp = it) } } }
         Group("Quick replies") {
             Text("One press sends these from any conversation.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(12.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { s.quick.forEach { q -> Row(Modifier.clip(RoundedCornerShape(16.dp)).background(C.Raised).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) { Text(q, style = ty.bodyLarge); IconButton({ Prefs.set { copy(quick = quick - q) } }, Modifier.size(50.dp)) { Icon(Icons.Rounded.Close, "Remove $q", Modifier.size(20.dp), tint = C.Muted) } } } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { s.quick.forEach { q -> Row(Modifier.clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Raised).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) { Text(q, style = ty.bodyLarge); IconButton({ Prefs.set { copy(quick = quick - q) } }, Modifier.size(50.dp)) { Icon(Icons.Rounded.Close, "Remove $q", Modifier.size(20.dp), tint = C.Muted) } } } }
             Spacer(Modifier.height(12.dp)); var n by remember { mutableStateOf("") }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(n, { n = it.take(120) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Add your own", style = ty.bodyLarge) }, textStyle = ty.bodyLarge, shape = RoundedCornerShape(16.dp))
@@ -108,7 +108,7 @@ fun SettingsScreen(u: Ui, t: Inbox, f: Feed, s: Settings, popups: Boolean, doors
 }
 
 @Composable
-private fun Report(u: Ui, t: Inbox, f: Feed) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(C.Surface).padding(22.dp)) {
+private fun Report(u: Ui, t: Inbox, f: Feed) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).glass(24.dp, C.Surface).padding(22.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(48.dp)) {
         Column(Modifier.weight(1f)) {
             Check("Call controls", if (u.call.ready) "connected" else "not connected", if (u.call.ready) true else null)

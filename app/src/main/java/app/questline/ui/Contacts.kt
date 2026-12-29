@@ -62,7 +62,7 @@ fun Contacts(t: Inbox, linked: Boolean, onTab: (Tab) -> Unit) {
                 }
             }
         }
-        Box(Modifier.weight(0.44f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(C.Surface)) {
+        Box(Modifier.weight(0.44f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).glass(24.dp, C.Surface)) {
             val p = pick
             if (p == null) Empty("Pick someone", "Then text, call or FaceTime them.", Modifier.align(Alignment.Center))
             else Column(Modifier.fillMaxSize().arrive(p.name, 8.dp).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

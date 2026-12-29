@@ -59,7 +59,7 @@ fun accept() {
 private fun newest(t: Inbox) = t.chats.flatMap { c -> c.messages.mapNotNull { m -> FaceTime.find(m.text)?.let { Triple(it, c.title, m.time) } } }.maxByOrNull { it.third }
 
 @Composable
-fun LinkCard(l: LinkState, t: Inbox, s: Settings) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Surface).padding(20.dp)) {
+fun LinkCard(l: LinkState, t: Inbox, s: Settings) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).glass(24.dp, C.Surface).padding(20.dp)) {
     val got = remember(t.chats) { newest(t) }; val theirs = got?.takeIf { it.first != s.faceTime }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.Videocam, null, Modifier.size(34.dp), tint = C.Answer); Spacer(Modifier.width(18.dp))
@@ -95,7 +95,7 @@ fun FaceSetup(t: Inbox, s: Settings) = Column {
 @Composable
 fun FaceTimeScreen(l: LinkState, onShare: () -> Unit) = Column(Modifier.fillMaxSize()) {
     val url by FaceTime.link.collectAsStateWithLifecycle()
-    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.Surface)) {
+    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).glass(24.dp, C.Surface)) {
         key(url) { FaceTime.web?.let { w -> AndroidView({ (w.parent as? ViewGroup)?.removeView(w); w }, Modifier.fillMaxSize()) } }
     }
     Spacer(Modifier.height(14.dp))
@@ -111,7 +111,7 @@ fun FaceTimeScreen(l: LinkState, onShare: () -> Unit) = Column(Modifier.fillMaxS
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LinkScreen(l: LinkState, t: Inbox, onShare: () -> Unit) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(C.Surface).verticalScroll(rememberScrollState()).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+fun LinkScreen(l: LinkState, t: Inbox, onShare: () -> Unit) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).glass(28.dp, C.Surface).verticalScroll(rememberScrollState()).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     val who = l.invited.ifEmpty { "your friend" }
     if (l.stage == Stage.Live) {
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }

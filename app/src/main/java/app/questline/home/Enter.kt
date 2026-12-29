@@ -48,7 +48,7 @@ fun Crowd(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Welcome(onCode: (String) -> Unit) = Row(Modifier.fillMaxSize().background(C.Bg).padding(horizontal = 44.dp, vertical = 28.dp).imePadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+fun Welcome(onCode: (String) -> Unit) = Row(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 28.dp).imePadding(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
     Column(Modifier.weight(1f)) {
         if (!WindowInsets.isImeVisible) { Crowd(); Spacer(Modifier.height(26.dp)) }
         Text("Call your friends\nfrom inside any game", style = ty.headlineLarge.copy(fontSize = 38.sp, lineHeight = 45.sp)); Spacer(Modifier.height(10.dp))
@@ -67,7 +67,7 @@ fun Welcome(onCode: (String) -> Unit) = Row(Modifier.fillMaxSize().background(C.
             busy = false
         }
     }
-    Column(Modifier.width(430.dp).verticalScroll(rememberScrollState()).clip(RoundedCornerShape(30.dp)).background(C.Surface).padding(28.dp)) {
+    Column(Modifier.width(430.dp).verticalScroll(rememberScrollState()).clip(RoundedCornerShape(30.dp)).glass(30.dp, C.Surface).padding(28.dp)) {
         if (code == null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Bg).padding(5.dp)) { listOf(true to "Create account", false to "Sign in").forEach { (v, label) ->
             Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).paint(shade(if (new == v) C.Raised else C.Bg)).selectable(new == v, role = Role.Tab) { new = v; wrong = null }.heightIn(min = 50.dp), contentAlignment = Alignment.Center) { Text(label, style = ty.titleMedium, color = if (new == v) C.Text else C.Muted) } } }
         else { Text("Get back in", style = ty.headlineMedium); Spacer(Modifier.height(4.dp)); Text("Use the recovery code you saved when you made your account.", style = ty.bodyMedium, color = C.Muted) }
@@ -96,9 +96,9 @@ fun Wide(text: String, enabled: Boolean = true, onClick: () -> Unit) { Box(Modif
 
 /** Shown once. There's no email to fall back on, so this is the only spare key. */
 @Composable
-fun CodeScreen(code: String, onDone: () -> Unit) = Box(Modifier.fillMaxSize().background(C.Bg).padding(28.dp), contentAlignment = Alignment.Center) {
+fun CodeScreen(code: String, onDone: () -> Unit) = Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
     val c = LocalContext.current; var copied by remember { mutableStateOf(false) }
-    Column(Modifier.widthIn(max = 600.dp).clip(RoundedCornerShape(30.dp)).background(C.Surface).padding(34.dp)) {
+    Column(Modifier.widthIn(max = 600.dp).clip(RoundedCornerShape(30.dp)).glass(30.dp, C.Surface).padding(34.dp)) {
         Text("Save your recovery code", style = ty.headlineLarge); Spacer(Modifier.height(10.dp))
         Text("If you forget your password, this code is the only way back into your account. Take a picture of it or write it down.", style = ty.bodyLarge, color = C.Muted); Spacer(Modifier.height(22.dp))
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.Bg).padding(vertical = 24.dp), contentAlignment = Alignment.Center) { Text(code, style = ty.headlineLarge.copy(fontFamily = FontFamily.Monospace, letterSpacing = 1.sp), color = C.Line) }
@@ -113,7 +113,7 @@ fun Swatches(on: Int, onPick: (Int) -> Unit) = Row(horizontalArrangement = Arran
 
 /** For people who came in with Google or Microsoft and have no username yet. */
 @Composable
-fun MakeProfile() = Box(Modifier.fillMaxSize().background(C.Bg).padding(28.dp).imePadding(), contentAlignment = Alignment.Center) {
+fun MakeProfile() = Box(Modifier.fillMaxSize().padding(28.dp).imePadding(), contentAlignment = Alignment.Center) {
     var user by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var color by remember { mutableIntStateOf((0..7).random()) }; var wrong by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
     Row(Modifier.widthIn(max = 860.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) { Disc(Person("", name = name.ifBlank { user }.ifBlank { "You" }, color = color), 190.dp, loud = { 0.35f }); Spacer(Modifier.height(30.dp)); Text(name.ifBlank { "Your name" }, style = ty.headlineMedium, maxLines = 1) }
@@ -130,7 +130,7 @@ fun MakeProfile() = Box(Modifier.fillMaxSize().background(C.Bg).padding(28.dp).i
 
 /** After signing up with a password the username is set, so this only asks for the rest. */
 @Composable
-fun FinishProfile(onDone: () -> Unit) = Box(Modifier.fillMaxSize().background(C.Bg).padding(28.dp).imePadding(), contentAlignment = Alignment.Center) {
+fun FinishProfile(onDone: () -> Unit) = Box(Modifier.fillMaxSize().padding(28.dp).imePadding(), contentAlignment = Alignment.Center) {
     val w by Social.world.collectAsState(); val me = w.me ?: return@Box; var name by remember { mutableStateOf("") }; var color by remember { mutableIntStateOf((0..7).random()) }; var busy by remember { mutableStateOf(false) }; var wrong by remember { mutableStateOf<String?>(null) }; val scope = rememberCoroutineScope()
     Row(Modifier.widthIn(max = 860.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(48.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) { Disc(Person("", name = name.ifBlank { me.username }, color = color), 190.dp, loud = { 0.35f }); Spacer(Modifier.height(30.dp)); Text(name.ifBlank { me.username }, style = ty.headlineMedium, maxLines = 1); Text("@${me.username}", style = ty.bodyLarge, color = C.Muted) }

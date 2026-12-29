@@ -25,7 +25,7 @@ import app.questline.ui.*
 @Composable
 fun Glance() {
     val r by Room.ui.collectAsState(); val w by Social.world.collectAsState(); val loud by Room.loud.collectAsState(); val s by Prefs.now.collectAsState(); val me = w.me?.person
-    LaunchedEffect(w.me?.color) { w.me?.let { C.Line = hue(it.color) } }
+    LaunchedEffect(w.me?.color) { w.me?.let { C.Mine = hue(it.color) } }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Row(Modifier.padding(10.dp).clip(RoundedCornerShape(36.dp)).background(C.Bg).padding(horizontal = 26.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             if (r.on) r.guests.take(4).forEach { g -> Face(g, g.who.name) { loud[g.who.id] ?: 0f } }

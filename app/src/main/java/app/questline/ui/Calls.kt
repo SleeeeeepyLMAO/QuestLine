@@ -56,7 +56,7 @@ private fun Keys(onKey: (Char) -> Unit) = Column(verticalArrangement = Arrangeme
 }
 
 @Composable
-private fun History(past: List<Past>, modifier: Modifier) = Column(modifier.clip(RoundedCornerShape(24.dp)).background(C.Surface).padding(vertical = 18.dp)) {
+private fun History(past: List<Past>, modifier: Modifier) = Column(modifier.clip(RoundedCornerShape(24.dp)).glass(24.dp, C.Surface).padding(vertical = 18.dp)) {
     Text("Recent", style = ty.headlineMedium, modifier = Modifier.padding(horizontal = 22.dp)); Spacer(Modifier.height(8.dp))
     if (past.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Empty("No calls yet", "Calls that come in while your iPhone is connected are listed here.") }
     else LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.dp)) { items(past, { it.time }) { p ->
@@ -81,7 +81,7 @@ private fun Counting(since: Long?, text: (Long) -> String) {
 }
 
 @Composable
-private fun Live(u: Ui, since: Long?, s: Settings, onShare: () -> Unit) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(C.Surface).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+private fun Live(u: Ui, since: Long?, s: Settings, onShare: () -> Unit) = Column(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).glass(28.dp, C.Surface).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     val c = u.call; val who = Texts.nameFor(c.number) ?: u.face?.name?.ifEmpty { null } ?: c.name.ifEmpty { c.number }.ifEmpty { "Unknown number" }; val vr = Phone.canVr(u); val named = who != c.number && c.number.isNotEmpty()
     var pad by remember { mutableStateOf(false) }; var typed by remember { mutableStateOf("") }
     val ringing = c.phase != Phase.Active
@@ -110,14 +110,14 @@ private fun Live(u: Ui, since: Long?, s: Settings, onShare: () -> Unit) = Column
             IconButton({ Phone.volume(1) }, Modifier.size(52.dp), u.volume < CallAudio.LEVELS.lastIndex) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Louder", tint = C.Muted) }
         } }
         Text(if (vr) "Share screen moves this call to FaceTime and texts them your link." else "Save your FaceTime link in Settings to share your screen from here.", style = ty.bodyMedium, color = C.Muted, modifier = Modifier.padding(top = 16.dp))
-        Reveal(u.voiceDropped && !u.voiceOpen) { Column(Modifier.padding(top = 18.dp).widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Reveal(u.voiceDropped && !u.voiceOpen) { Column(Modifier.padding(top = 18.dp).widthIn(max = 560.dp).clip(RoundedCornerShape(18.dp)).glass(18.dp, C.Raised).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("The headset couldn't keep the call's sound", style = ty.titleMedium); Text("Talk on your iPhone, or press Share screen to move this to FaceTime in VR.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Soft("Use the iPhone", icon = Icons.Rounded.PhoneIphone, color = C.Surface) { Phone.talkOnPhone() }
             }
         } }
     }
-    c.waiting?.let { w -> Spacer(Modifier.height(18.dp)); Row(Modifier.arrive(w, 8.dp).clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    c.waiting?.let { w -> Spacer(Modifier.height(18.dp)); Row(Modifier.arrive(w, 8.dp).clip(RoundedCornerShape(18.dp)).glass(18.dp, C.Raised).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("${Texts.nameFor(w) ?: w} is calling too", style = ty.bodyLarge); Spacer(Modifier.width(18.dp)); Soft("Hold and answer", color = C.Surface) { Phone.swap() }
     } }
 }

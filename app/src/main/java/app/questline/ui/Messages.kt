@@ -50,7 +50,7 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
         Spacer(Modifier.height(12.dp))
         t.problem?.let { Problem(it) }
         val feed by Notices.ui.collectAsState()
-        if (t.ready && !feed.ready) Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).padding(16.dp)) {
+        if (t.ready && !feed.ready) Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Surface).padding(16.dp)) {
             Text("Group chats need iPhone notifications", style = ty.titleMedium); Spacer(Modifier.height(6.dp))
             Text("They aren't connected yet, so group texts show up under each person.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(10.dp))
             Soft("Connect them", icon = Icons.Rounded.Notifications, color = C.Raised) { onNotices() }
@@ -70,7 +70,7 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
             if (t.chats.isNotEmpty()) item("note") { Text("Your iPhone only hands over recent texts. QuestLine keeps every one it gets, so this list grows from here.", style = ty.bodySmall, color = C.Muted, modifier = Modifier.padding(12.dp)) }
         }
     }
-    Box(Modifier.weight(0.62f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(C.Surface)) {
+    Box(Modifier.weight(0.62f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).glass(24.dp, C.Surface)) {
         Box(Modifier.fillMaxSize().arrive(open?.key ?: writing, 8.dp)) { when {
             open != null -> key(open.key) { Thread(open, t.chats.filter { it.group }, s, onCall) }
             writing -> NewText(t) { writing = false }
@@ -83,7 +83,7 @@ fun Messages(t: Inbox, s: Settings, onNotices: () -> Unit = {}, onCall: () -> Un
 }
 
 @Composable
-private fun Problem(text: String) = Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).padding(16.dp)) {
+private fun Problem(text: String) = Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Surface).padding(16.dp)) {
     Text(text, style = ty.titleMedium); Spacer(Modifier.height(6.dp))
     Text("On the iPhone, open Settings, then Bluetooth, and tap the (i) next to your Quest. Turn on Show Notifications and Sync Contacts. It retries by itself.", style = ty.bodyMedium, color = C.Muted)
 }
@@ -127,7 +127,7 @@ private fun Thread(c: Chat, groups: List<Chat>, s: Settings, onCall: () -> Unit)
         Text("Opened on your iPhone. If you answered there, Apple doesn't share that with QuestLine.", style = ty.bodySmall, color = C.Muted, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
     }
     Spacer(Modifier.height(12.dp))
-    if (!c.ready) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.Raised).padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (!c.ready) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).glass(18.dp, C.Raised).padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Check who's in this group before you reply.", style = ty.bodyLarge, modifier = Modifier.weight(1f)); Spacer(Modifier.width(12.dp)); Soft("Check people", color = C.Surface) { editing = true }
     } else {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { s.quick.forEach { q -> Soft(q) { Texts.send(c, q) } } }
@@ -144,7 +144,7 @@ private fun ColumnScope.Sort(c: Chat, groups: List<Chat>, onDone: () -> Unit) {
     Text("Which of these were sent in a group?", style = ty.titleMedium); Spacer(Modifier.height(10.dp))
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(texts, { it.id }) { m -> val on = m.id in picked
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Raised).clickable(role = Role.Checkbox) { picked = if (on) picked - m.id else picked + m.id }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Raised).clickable(role = Role.Checkbox) { picked = if (on) picked - m.id else picked + m.id }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (on) C.Line else C.Muted); Spacer(Modifier.width(12.dp))
                 Text(m.text.replace('\n', ' '), style = ty.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp)); Text(short(m.time), style = ty.bodySmall, color = C.Muted)
             }

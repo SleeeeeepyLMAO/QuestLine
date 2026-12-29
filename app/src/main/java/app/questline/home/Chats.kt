@@ -61,7 +61,7 @@ fun Chats(w: World, open: String?, onOpen: (String?) -> Unit, onGroup: (Talk?) -
     Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(0.38f).fillMaxHeight()) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Chats", style = ty.headlineLarge, modifier = Modifier.weight(1f)); Dot(if (look == null) Icons.Rounded.Search else Icons.Rounded.Close, if (look == null) "Search" else "Stop searching") { look = if (look == null) "" else null }; Spacer(Modifier.width(8.dp)); Dot(Icons.Rounded.GroupAdd, "New group") { onGroup(null) } }; Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) { Title("Chats", Modifier.weight(1f)); Dot(if (look == null) Icons.Rounded.Search else Icons.Rounded.Close, if (look == null) "Search" else "Stop searching") { look = if (look == null) "" else null }; Spacer(Modifier.width(8.dp)); Dot(Icons.Rounded.GroupAdd, "New group") { onGroup(null) } }; Spacer(Modifier.height(14.dp))
             AnimatedVisibility(look != null) { Field(look.orEmpty(), "Search chats and messages", { look = it }, Modifier.padding(bottom = 12.dp)) }
             val q = look?.trim().orEmpty(); val show = if (q.isEmpty()) w.chats else w.chats.filter { c -> c.title(me).contains(q, true) || c.people.any { it.id != me && (it.name.contains(q, true) || it.username.contains(q, true)) } }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -78,7 +78,7 @@ fun Chats(w: World, open: String?, onOpen: (String?) -> Unit, onGroup: (Talk?) -
                     }
                 } } }
         }
-        Column(Modifier.weight(0.62f).fillMaxHeight().clip(RoundedCornerShape(30.dp)).background(C.Surface)) { if (chat == null) Empty("Pick a chat", "Or call someone from the Friends page.", Modifier.align(Alignment.CenterHorizontally).padding(top = 180.dp)) else key(chat.id) { Conversation(chat, w, now, spot?.takeIf { it.first == chat.id }?.second, onGroup, { onOpen(null) }) { view = it } } }
+        Column(Modifier.weight(0.62f).fillMaxHeight().clip(RoundedCornerShape(30.dp)).glass(30.dp, C.Surface)) { if (chat == null) Empty("Pick a chat", "Or call someone from the Friends page.", Modifier.align(Alignment.CenterHorizontally).padding(top = 180.dp)) else key(chat.id) { Conversation(chat, w, now, spot?.takeIf { it.first == chat.id }?.second, onGroup, { onOpen(null) }) { view = it } } }
     }
     view?.let { n -> Viewer(n, if (n.from == me) "You" else w.person(n.from)?.name.orEmpty()) { view = null } }
     }
@@ -157,7 +157,7 @@ private fun Bubble(n: Note, c: Talk, me: String?, opens: Boolean, closes: Boolea
                 if (opens && !mine && c.group) Text(who?.name ?: "Someone who left", style = ty.bodySmall, color = who?.let { hue(it.color) } ?: C.Muted, modifier = Modifier.padding(start = 14.dp, bottom = 3.dp))
                 n.reply?.let { q -> val by = if (q.from == me) "You" else c.people.firstOrNull { it.id == q.from }?.name ?: "Someone who left"
                     Row(Modifier.padding(bottom = 3.dp).widthIn(max = 380.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(C.Raised.copy(alpha = 0.6f)).clickable(role = Role.Button) { onQuote(q.id) }) { Box(Modifier.width(4.dp).fillMaxHeight().background(C.Line)); Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) { Text(by, style = ty.bodySmall, color = C.Line); Text(words(q.body, q.kind, q.gone), style = ty.bodyMedium, color = C.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis) } } }
-                val ink = if (mine) C.Bg else C.Text; val back = if (mine) C.Line else C.Raised
+                val ink = if (mine) C.Bg else C.Text; val back = remember(mine, C.look, C.Mine) { if (mine) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(C.Line, androidx.compose.ui.graphics.Color.White, 0.28f), C.Line)) else androidx.compose.ui.graphics.SolidColor(C.Raised) }
                 if (n.gone) Text(if (mine) "You unsent a message" else "Unsent a message", style = ty.bodyLarge, color = C.Muted, modifier = Modifier.clip(shape).border(1.dp, C.Raised, shape).padding(horizontal = 16.dp, vertical = 10.dp))
                 else {
                     if (n.media != null && n.media.kind != "voice") Picture(n, if (n.body.isEmpty()) shape else RoundedCornerShape(r), onView)
@@ -198,8 +198,8 @@ private fun Writer(c: Talk, me: String?, reply: Note?, editing: Note?, onDone: (
     LaunchedEffect(talking) { while (talking) { secs = voice.seconds; loud = voice.loud(); if (secs >= 180) finish(); delay(90) } }
     AnimatedVisibility(reply != null || editing != null, enter = fadeIn(tween(140)) + expandVertically(tween(180)), exit = fadeOut(tween(100)) + shrinkVertically(tween(150))) {
         val q = remember { mutableStateOf<Pair<String, String>?>(null) }; (editing?.let { "Editing" to it.body } ?: reply?.let { ("Reply to " + if (it.from == me) "yourself" else c.people.firstOrNull { p -> p.id == it.from }?.name.orEmpty()) to words(it.body, it.media?.kind) })?.let { q.value = it }
-        Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Raised).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(q.value?.first.orEmpty(), style = ty.bodySmall, color = C.Line); Text(q.value?.second.orEmpty().replace('\n', ' '), style = ty.bodyMedium, color = C.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }; Dot(Icons.Rounded.Close, "Cancel", 40.dp) { onDone() } } }
-    if (talking) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.Raised).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(16.dp, C.Raised).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(q.value?.first.orEmpty(), style = ty.bodySmall, color = C.Line); Text(q.value?.second.orEmpty().replace('\n', ' '), style = ty.bodyMedium, color = C.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }; Dot(Icons.Rounded.Close, "Cancel", 40.dp) { onDone() } } }
+    if (talking) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).glass(28.dp, C.Raised).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Dot(Icons.Rounded.Delete, "Throw away", 48.dp, C.Bg) { voice.drop(); talking = false }; Spacer(Modifier.width(16.dp)); val l by animateFloatAsState(loud, tween(90), label = "loud")
         Box(Modifier.size(18.dp).graphicsLayer { scaleX = 0.7f + l * 0.7f; scaleY = scaleX }.clip(CircleShape).background(C.End)); Spacer(Modifier.width(14.dp)); Text("Recording  ${clock(secs.toLong())}", style = ty.titleMedium, modifier = Modifier.weight(1f)); Dot(Icons.AutoMirrored.Rounded.Send, "Send voice message", 52.dp, C.Line, C.Bg) { finish() } }
     else Row(verticalAlignment = Alignment.Bottom) {

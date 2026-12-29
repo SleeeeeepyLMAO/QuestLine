@@ -133,7 +133,7 @@ fun hovered(base: Color, source: MutableInteractionSource): Color {
 fun Big(text: String, color: Color = C.Line, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val i = remember { MutableInteractionSource() }
     val shape = remember { RoundedCornerShape(18.dp) }; val fill = lit(if (enabled) color else C.Raised, i, enabled); val ink by shade(if (enabled) C.Bg else C.Muted)
-    Button(onClick, Modifier.heightIn(min = 60.dp).touch(i).paint(fill, shape), enabled, shape, clearButton(ink), elevation = null, contentPadding = PaddingValues(horizontal = 28.dp), interactionSource = i) {
+    Button(onClick, Modifier.heightIn(min = 60.dp).touch(i).trim(text.length, 18.dp, enabled).gloss(fill, 18.dp, if (enabled) 1f else 0f), enabled, shape, clearButton(ink), elevation = null, contentPadding = PaddingValues(horizontal = 28.dp), interactionSource = i) {
         icon?.let { Icon(it, null, Modifier.size(24.dp)); Spacer(Modifier.width(10.dp)) }
         Text(text, style = ty.labelLarge, maxLines = 1)
     }
@@ -143,7 +143,7 @@ fun Big(text: String, color: Color = C.Line, icon: ImageVector? = null, enabled:
 fun Soft(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, color: Color = C.Raised, onClick: () -> Unit) {
     val i = remember { MutableInteractionSource() }
     val shape = remember { RoundedCornerShape(16.dp) }; val fill = lit(if (enabled) color else C.Surface, i, enabled); val ink by shade(if (enabled) C.Text else C.Muted)
-    Button(onClick, modifier.heightIn(min = 52.dp).touch(i).paint(fill, shape), enabled, shape, clearButton(ink), elevation = null, contentPadding = PaddingValues(horizontal = 20.dp), interactionSource = i) {
+    Button(onClick, modifier.heightIn(min = 52.dp).touch(i).paint(fill, shape).edge(16.dp), enabled, shape, clearButton(ink), elevation = null, contentPadding = PaddingValues(horizontal = 20.dp), interactionSource = i) {
         icon?.let { Icon(it, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
         Text(text, style = ty.labelLarge, maxLines = 1)
     }
@@ -155,7 +155,7 @@ fun Round(label: String, icon: ImageVector, color: Color = C.Raised, tint: Color
     Column(Modifier.width(size + 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val i = remember { MutableInteractionSource() }
         val fill = lit(if (enabled) color else C.Surface, i, enabled); val ink by shade(if (enabled) tint else C.Muted)
-        Button(onClick, Modifier.size(size).touch(i).paint(fill, CircleShape), enabled, CircleShape, clearButton(ink), elevation = null, contentPadding = PaddingValues(0.dp), interactionSource = i) { Icon(icon, label, Modifier.size(size * 0.42f)) }
+        Button(onClick, Modifier.size(size).touch(i).gloss(fill, size / 2, if (color == C.Answer || color == C.End) 1f else 0f), enabled, CircleShape, clearButton(ink), elevation = null, contentPadding = PaddingValues(0.dp), interactionSource = i) { Icon(icon, label, Modifier.size(size * 0.42f)) }
         Spacer(Modifier.height(8.dp)); Text(label, style = ty.bodyMedium, color = C.Muted, maxLines = 1)
     }
 
@@ -190,14 +190,14 @@ fun Pulse(color: Color, size: Dp, content: @Composable () -> Unit) = Box(Modifie
 /** How many are new. Grows a little into place when it shows up or changes. */
 @Composable
 fun Count(n: Int) { val s = remember { Animatable(0.8f) }; LaunchedEffect(n) { if (s.value == 1f) s.snapTo(0.88f); s.animateTo(1f, Motion.base()) }
-    Box(Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }.heightIn(min = 24.dp).widthIn(min = 24.dp).clip(CircleShape).background(C.Line).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) { Text(if (n > 99) "99+" else "$n", style = ty.bodySmall, color = C.Bg) } }
+    Box(Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }.heightIn(min = 24.dp).widthIn(min = 24.dp).clip(CircleShape).background(C.End).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) { Text(if (n > 99) "99+" else "$n", style = ty.bodySmall, color = C.Bg) } }
 
 @Composable
 fun Toggle(title: String, help: String?, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).toggleable(on, enabled, Role.Switch, onChange).heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Text(title, style = ty.titleMedium, color = if (enabled) C.Text else C.Muted); help?.let { Text(it, style = ty.bodyMedium, color = C.Muted) } }
     Spacer(Modifier.width(20.dp))
-    Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = C.Bg, checkedTrackColor = C.Line, uncheckedTrackColor = C.Raised, uncheckedBorderColor = C.Muted, uncheckedThumbColor = C.Muted))
+    Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = C.Bg, checkedTrackColor = C.End, uncheckedTrackColor = C.Raised, uncheckedBorderColor = C.Muted, uncheckedThumbColor = C.Muted))
 }
 
 @Composable

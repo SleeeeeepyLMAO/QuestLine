@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
             Room.ui.value = app.questline.talk.RoomState(c.id, app.questline.social.CallCard(id = "demo", chat = c.id), c.title(w.me?.id), since = System.currentTimeMillis() - 754_000, guests = g.mapIndexed { i, x -> app.questline.talk.Guest(x, true, i == 1, k == "share" && i == 0) }, picture = if (k == "share") "1600 × 900, 40 fps" else "") } }
         go(intent)
         if (!has(Manifest.permission.RECORD_AUDIO) || (Build.VERSION.SDK_INT >= 33 && !has("android.permission.POST_NOTIFICATIONS"))) ask.launch(listOfNotNull(Manifest.permission.RECORD_AUDIO, "android.permission.POST_NOTIFICATIONS".takeIf { Build.VERSION.SDK_INT >= 33 }).toTypedArray())
-        C.Line = app.questline.home.hue(Prefs.now.value.tint)
+        C.Mine = app.questline.home.hue(Prefs.now.value.tint)
         setContent {
             QuestLineTheme {
                 val p by Phone.ui.collectAsStateWithLifecycle(); val s by Prefs.now.collectAsStateWithLifecycle(); val l by Link.ui.collectAsStateWithLifecycle()

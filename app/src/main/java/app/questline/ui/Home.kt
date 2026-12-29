@@ -55,7 +55,7 @@ fun PhoneHome(allowed: Boolean, onAsk: () -> Unit, onSettings: () -> Unit, u: Ui
         }
         Text("Still being worked on. Some of it doesn't fully work on every Quest.", style = ty.bodyMedium, color = C.Muted); Spacer(Modifier.height(14.dp))
         if (!allowed) { Spacer(Modifier.height(18.dp)); Permission(onAsk, onSettings); return@Column }
-        Row(Modifier.horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(18.dp)).background(C.Surface).padding(5.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).clip(RoundedCornerShape(18.dp)).glass(18.dp, C.Surface).padding(5.dp)) {
             Tab.entries.forEach { x -> Pill(x, x == tab, if (x == Tab.Messages) t.chats.sumOf { it.unread } else 0, x == Tab.Calls && (u.call.phase != Phase.Idle || l.stage != Stage.Off)) { onTab(x) } }
         }
         Spacer(Modifier.height(16.dp))
@@ -111,7 +111,7 @@ fun Connect(u: Ui) = Column(Modifier.fillMaxSize().verticalScroll(rememberScroll
             Spacer(Modifier.width(12.dp))
             Column { Text("Connecting to $name", style = ty.headlineMedium); Text("If either screen asks to pair, accept it.", style = ty.bodyLarge, color = C.Muted) }
         } else Column {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.Surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).glass(22.dp, C.Surface).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Step(1, "On the iPhone, open Settings, then Bluetooth. Leave that screen open.")
                 Step(2, "Press Find my iPhone here and pick it from the list.")
                 Step(3, "Accept pairing on both screens. Then tap the (i) next to your Quest on the iPhone and turn on Show Notifications and Sync Contacts.")

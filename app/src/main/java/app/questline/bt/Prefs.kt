@@ -20,6 +20,8 @@ import kotlinx.serialization.json.Json
     val quiet: Boolean = false,
     /** Which [app.questline.talk.Quality] to share the screen with. */
     val quality: Int = 1, val tint: Int = 0,
+    /** Which [app.questline.ui.Look]. -1 changes by itself with the time of year. */
+    val look: Int = -1, val moving: Boolean = true, val deco: Boolean = true,
     /** Friends can see which game you have open. */
     val showGame: Boolean = true,
     /** The small window comes back by itself whenever a game opens. */

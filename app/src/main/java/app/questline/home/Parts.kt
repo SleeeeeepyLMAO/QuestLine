@@ -53,8 +53,8 @@ fun Disc(p: Person, size: Dp, modifier: Modifier = Modifier, loud: () -> Float =
             drawCircle(c.copy(alpha = 0.45f + 0.5f * v), r * (1.09f + 0.13f * v), style = Stroke(r * (0.035f + 0.035f * v)))
         }
     }.clip(CircleShape).background(if (dim) c.copy(alpha = 0.55f) else c), contentAlignment = Alignment.Center) {
-        val v by app.questline.net.Pics.version.collectAsState(); val pic = remember(p.photo, v) { app.questline.net.Pics.of(p.photo)?.asImageBitmap() }; val seen = lateFade(pic != null)
-        if (pic != null) Image(pic, null, Modifier.fillMaxSize().graphicsLayer { alpha = (if (dim) 0.6f else 1f) * seen() }, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        val v by app.questline.net.Pics.version.collectAsState(); val pic = remember(p.photo, v) { app.questline.net.Pics.of(p.photo)?.also { it.setHasMipMap(true) }?.asImageBitmap() }; val seen = lateFade(pic != null)
+        if (pic != null) Image(pic, null, Modifier.fillMaxSize().graphicsLayer { alpha = (if (dim) 0.6f else 1f) * seen() }, contentScale = androidx.compose.ui.layout.ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
         else Text(p.letter, style = ty.titleMedium.copy(fontSize = (size.value * 0.42f).sp, lineHeight = (size.value * 0.5f).sp), color = ink(p.color))
     }
     if (dot != null) Box(Modifier.align(Alignment.BottomEnd).offset(-size * 0.03f, -size * 0.03f).size(maxOf(size * 0.24f, 14.dp)).clip(CircleShape).background(C.Bg), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize(0.68f).clip(CircleShape).background(dot)) }
@@ -83,19 +83,19 @@ fun TalkDisc(t: Talk, me: String?, size: Dp, now: Long = 0) {
 @Composable
 fun Dot(icon: ImageVector, label: String, size: Dp = 52.dp, color: Color = C.Raised, tint: Color = C.Text, enabled: Boolean = true, onClick: () -> Unit) {
     val i = remember { MutableInteractionSource() }
-    Box(Modifier.size(size).touch(i).clip(CircleShape).paint(lit(color, i)).clickable(i, ripple(), enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.44f), tint = if (enabled) tint else C.Muted) }
+    Box(Modifier.size(size).touch(i).gloss(lit(color, i), size / 2, if (color == C.Answer && enabled) 0.8f else 0f).clip(CircleShape).clickable(i, ripple(), enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.44f), tint = if (enabled) tint else C.Muted) }
 }
 
 @Composable
-fun Card(modifier: Modifier = Modifier, color: Color = C.Surface, content: @Composable ColumnScope.() -> Unit) = Column(modifier.clip(RoundedCornerShape(26.dp)).background(color).padding(24.dp), content = content)
+fun Card(modifier: Modifier = Modifier, color: Color = C.Surface, content: @Composable ColumnScope.() -> Unit) = Column(modifier.clip(RoundedCornerShape(26.dp)).glass(26.dp, color).padding(24.dp), content = content)
 
 /** Something on top of the screen that you finish or close. */
 @Composable
 fun Sheet(title: String, onClose: () -> Unit, width: Dp = 540.dp, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().arrive(Unit).background(Color(0xCC0B0F15)).clickable(remember { MutableInteractionSource() }, null, onClick = onClose).padding(28.dp).imePadding(), contentAlignment = Alignment.Center) {
     androidx.activity.compose.BackHandler(onBack = onClose)
     val s = remember { Animatable(0.96f) }; LaunchedEffect(Unit) { s.animateTo(1f, Motion.slow()) }
-    Column(Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }.widthIn(max = width).fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(C.Surface).clickable(remember { MutableInteractionSource() }, null) {}.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 26.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Text(title, style = ty.headlineMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); Dot(Icons.Rounded.Close, "Close", 48.dp, onClick = onClose) }
+    Column(Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value }.widthIn(max = width).fillMaxWidth().clip(RoundedCornerShape(30.dp)).glass(30.dp, C.Solid).clickable(remember { MutableInteractionSource() }, null) {}.padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 26.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { if (C.look != Look.Classic) { Emblem(24.dp); Spacer(Modifier.width(12.dp)) }; Text(title, style = ty.headlineMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); Dot(Icons.Rounded.Close, "Close", 48.dp, onClick = onClose) }
         Spacer(Modifier.height(16.dp)); content()
     }
 }
@@ -106,7 +106,7 @@ fun Field(value: String, label: String, onChange: (String) -> Unit, modifier: Mo
     OutlinedTextField(value, { onChange(it.take(max).replace("\n", "")) }, modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, textStyle = ty.titleMedium, shape = RoundedCornerShape(18.dp), prefix = lead?.let { { Text(it, style = ty.titleMedium, color = C.Muted) } },
         visualTransformation = if (secret && !show) PasswordVisualTransformation() else VisualTransformation.None, trailingIcon = if (secret) { { IconButton({ show = !show }) { Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "Hide password" else "Show password", tint = C.Muted) } } } else null,
         keyboardOptions = KeyboardOptions(imeAction = done, autoCorrectEnabled = !secret && lead == null, keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text), keyboardActions = if (done == ImeAction.Next) KeyboardActions.Default else KeyboardActions { onDone() },
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.Line, unfocusedBorderColor = C.Raised, focusedLabelColor = C.Line, cursorColor = C.Line))
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.Line, unfocusedBorderColor = C.Muted.copy(alpha = 0.38f), focusedLabelColor = C.Line, cursorColor = C.Line))
 }
 
 fun ago(at: Long, now: Long): String { val m = (now - at) / 60_000; return when { at == 0L -> ""; m < 3 -> "Online"; m < 60 -> "$m min ago"; m < 1440 -> "${m / 60} h ago"; m < 2880 -> "Yesterday"; else -> "${m / 1440} days ago" } }

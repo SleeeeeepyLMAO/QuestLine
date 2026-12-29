@@ -34,24 +34,37 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun Past(w: World, onChat: (String) -> Unit) = Column(Modifier.fillMaxSize()) {
-    Text("Calls", style = ty.headlineLarge); Spacer(Modifier.height(16.dp)); w.calls.filter { it.id != Room.ui.value.call?.id }.forEach { Going(it, w) }
+    Title("Calls"); Spacer(Modifier.height(16.dp)); w.calls.filter { it.id != Room.ui.value.call?.id }.forEach { Going(it, w) }
     if (w.past.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Empty("No calls yet", "Press the green button on a friend to call them.") }
     else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(w.past, { it.id }) { p -> val c = w.chats.firstOrNull { it.id == p.chat }; val lost = !p.mine && !p.answered || p.state == "missed"
-        Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(22.dp)).background(C.Surface).padding(horizontal = 16.dp).heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().animateItem(Motion.base(), Motion.slow(), Motion.quick()).clip(RoundedCornerShape(22.dp)).glass(22.dp, C.Surface).padding(horizontal = 16.dp).heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
             if (c != null) TalkDisc(c, w.me?.id, 48.dp); Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) { Text(c?.title(w.me?.id) ?: "A chat you left", style = ty.titleMedium, color = if (lost) C.End else C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (p.state == "declined") "Declined" else if (lost) "Missed" else if (!p.answered) "No answer" else (if (p.mine) "You called" else "They called") + (p.seconds?.let { ", " + clock(it.toLong()) } ?: ""), style = ty.bodyMedium, color = C.Muted) }
             Text(short(ms(p.at)), style = ty.bodyMedium, color = C.Muted); if (c != null) { Spacer(Modifier.width(16.dp)); Dot(Icons.Rounded.ChatBubble, "Open chat", 48.dp) { onChat(c.id) }; Spacer(Modifier.width(10.dp)); Dot(Icons.Rounded.Call, "Call again", 48.dp, C.Answer, C.Bg) { Room.start(c.id, c.title(w.me?.id)) } } } } }
 }
 
 @Composable
-internal fun Block(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(C.Surface).padding(horizontal = 24.dp, vertical = 20.dp)) { Text(title, style = ty.headlineMedium); Spacer(Modifier.height(10.dp)); content() }
+internal fun Block(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().trim(title.length, 26.dp).clip(RoundedCornerShape(26.dp)).glass(26.dp, C.Surface).padding(horizontal = 24.dp, vertical = 20.dp)) { Text(title, style = ty.headlineMedium); Spacer(Modifier.height(10.dp)); content() }
+/** Every theme as a small picture of itself. The first one follows the calendar. */
+@Composable
+private fun Looks(saved: Int) = FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    (listOf(-1) + listOf(Look.Christmas, Look.Winter, Look.Spring, Look.Summer, Look.Fall, Look.Classic).map { it.ordinal }).forEach { k ->
+        val look = Look.pick(k); val on = k == saved || k == -1 && saved !in Look.entries.indices; val i = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }; val rim by shade(if (on) C.Line else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
+        Box(Modifier.size(172.dp, 108.dp).touch(i).clip(RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Color(look.solid)).border(if (on) 3.dp else 1.dp, rim, RoundedCornerShape(20.dp)).selectable(on, i, ripple(), role = Role.RadioButton) { Prefs.set { copy(look = k) } }) {
+            look.art?.let { Image(androidx.compose.ui.res.painterResource(it), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.BottomCenter) }
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.45f to androidx.compose.ui.graphics.Color.Transparent, 1f to androidx.compose.ui.graphics.Color(look.bg).copy(alpha = 0.88f))))
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 10.dp)) { Text(if (k == -1) "Automatic" else look.label, style = ty.titleMedium, maxLines = 1); if (k == -1) Text("Now ${look.label}", style = ty.bodySmall, color = C.Muted, maxLines = 1) }
+            if (on) Icon(Icons.Rounded.CheckCircle, "Chosen", Modifier.align(Alignment.TopEnd).padding(10.dp).size(24.dp), tint = C.Line)
+        }
+    }
+}
 private fun day(s: String) = DateTimeFormatter.ofPattern("MMMM d").format(Instant.ofEpochMilli(ms(s)).atZone(ZoneId.systemDefault()))
 
 @Composable
 fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: () -> Unit, onDev: () -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     val c = LocalContext.current; val scope = rememberCoroutineScope(); val now = System.currentTimeMillis(); val me = w.me; var said by remember { mutableStateOf<String?>(null) }; var code by remember { mutableStateOf<String?>(null) }; var bye by remember { mutableStateOf(false) }; var report by remember { mutableStateOf(false) }
     fun run(ok: String, what: suspend () -> Unit) { scope.launch { said = Social.attempt { what() } ?: ok } }
-    Text("You", style = ty.headlineLarge)
+    Title("You")
     if (me != null) Block("Profile") {
         var name by remember(me.name) { mutableStateOf(me.name) }; var user by remember(me.username) { mutableStateOf(me.username) }; val nameWait = me.nameFree?.takeIf { ms(it) > now }; val userWait = me.usernameFree?.takeIf { ms(it) > now }
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -66,6 +79,11 @@ fun You(w: World, s: Settings, popups: Boolean, onAllow: () -> Unit, onWindow: (
             }
         }
         val told = rememberLast(said); Reveal(said != null) { Text(told.orEmpty(), style = ty.bodyLarge, color = C.Line, modifier = Modifier.padding(top = 14.dp)) }
+    }
+    Block("Theme") {
+        Looks(s.look); Spacer(Modifier.height(8.dp))
+        Toggle("Moving picture", "Snow, petals, fireflies or leaves drifting behind the app. It stops when the window is closed.", s.moving) { Prefs.set { copy(moving = it) } }
+        Toggle("Decorations", "Snow on the buttons, hats at Christmas, flowers and leaves.", s.deco) { Prefs.set { copy(deco = it) } }
     }
     Block("Pop-ups") {
         val meta by Pop.meta.collectAsState(); var wait by remember { mutableIntStateOf(0) }

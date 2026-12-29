@@ -29,9 +29,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun Mini(onShare: () -> Unit, onClose: (() -> Unit)? = null, onFull: (String?) -> Unit) = Surface(Modifier.fillMaxSize(), color = C.Bg, contentColor = C.Text) {
     val w by Social.world.collectAsState(); val r by Room.ui.collectAsState(); val ring by Social.ringing.collectAsState()
-    LaunchedEffect(w.me?.color) { w.me?.let { C.Line = hue(it.color) } }
+    LaunchedEffect(w.me?.color) { w.me?.let { C.Mine = hue(it.color) } }
     val call = ring
-    Column(Modifier.fillMaxSize().glow(C.Line).padding(18.dp)) {
+    Scene(move = false, dim = 0.25f); Column(Modifier.fillMaxSize().padding(18.dp)) {
         when { call != null -> Ringing(call); r.on -> Talking(r, w, onShare, onClose, onFull); else -> Online(w, onClose, onFull) }
     }
 }
