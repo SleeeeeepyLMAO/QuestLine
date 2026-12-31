@@ -76,6 +76,16 @@
 </section>
 
 <section class="w"><div class="end"><h2>Get your friends on</h2><a class="get" href="#download">Download for Quest</a></div></section>
+
+<section class="w split" id="phone-test">
+<h2>Phone Test <span class="beta">EARLY TEST</span></h2>
+<div>
+<p>A separate little app that puts your iPhone in a window on your Quest, so you can see it, touch it and type on it. It's here to find out what works, so expect rough edges.</p>
+<p style="margin-top:26px"><a class="get" id="pt" href="PhoneTest.apk?v=0.1" download="PhoneTest-0.1.apk">Download Phone Test</a></p>
+<p class="small" id="ptinfo" role="status">Version 0.1, 8.1 MB. For Quest 3 and 3S with an iPhone. Needs Developer Mode.</p>
+<p class="small"><a href="PhoneTest-source.zip">Phone Test's source code</a> (GPL-3.0, uses UxPlay)</p>
+</div>
+</section>
 </main>
 <footer><div class="w"><span id="ver">QuestLine</span><a href="privacy.html">Privacy</a><a href="terms.html">Rules and terms</a><a href="support.html">Help</a><a href="https://github.com/SleeeeeepyLMAO/QuestLine">Source on GitHub</a><span>QuestLine is independent. It isn't made or endorsed by Meta or Apple.</span></div></footer>
 <script>
@@ -89,6 +99,7 @@ fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).t
 fetch('server.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(s => { document.getElementById('soon').hidden = !!s.url; }).catch(() => {});
 // Quest's browser starts downloads quietly, so say where to look.
 document.getElementById('get').addEventListener('click', () => { document.getElementById('info').textContent = 'Download started. Open your browser\'s downloads (the arrow at the top) and press QuestLine to install it.'; });
+document.getElementById('pt').addEventListener('click', () => { document.getElementById('ptinfo').textContent = 'Download started. Open your browser\'s downloads (the arrow at the top) and press PhoneTest to install it.'; });
 </script>
 </body>
 </html>
